@@ -22,17 +22,93 @@ function notify(message: string, error = false) {
   node.textContent = message; node.className = "toast show" + (error ? " error" : "");
   window.setTimeout(() => node.classList.remove("show"), 4200);
 }
+
+type VirtualKey = { label: string; key: string; code: string; wide?: boolean };
+const keyboardRows: VirtualKey[][] = [
+  ["Escape","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"].map((key,i)=>({label:i===0?"Esc":key,key,code:key})),
+  ["1","2","3","4","5","6","7","8","9","0","-","="].map((key,i)=>({label:key,key,code:i<10?"Digit"+key: i===10?"Minus":"Equal"})).concat([{label:"⌫",key:"Backspace",code:"Backspace",wide:true}]),
+  [{label:"Tab",key:"Tab",code:"Tab",wide:true},..."qwertyuiop".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"[",key:"[",code:"BracketLeft"},{label:"]",key:"]",code:"BracketRight"}],
+  [{label:"Ctrl",key:"Control",code:"ControlLeft",wide:true},{label:"Caps",key:"CapsLock",code:"CapsLock",wide:true},..."asdfghjkl".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"Enter",key:"Enter",code:"Enter",wide:true}],
+  [{label:"Shift",key:"Shift",code:"ShiftLeft",wide:true},..."zxcvbnm".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:",",key:",",code:"Comma"},{label:".",key:".",code:"Period"},{label:"Shift",key:"Shift",code:"ShiftRight",wide:true}],
+  [{label:"Ctrl",key:"Control",code:"ControlLeft",wide:true},{label:"Alt",key:"Alt",code:"AltLeft",wide:true},{label:"Space",key:" ",code:"Space",wide:true},{label:"←",key:"ArrowLeft",code:"ArrowLeft"},{label:"↑",key:"ArrowUp",code:"ArrowUp"},{label:"↓",key:"ArrowDown",code:"ArrowDown"},{label:"→",key:"ArrowRight",code:"ArrowRight"},{label:"Del",key:"Delete",code:"Delete",wide:true}]
+];
+function keyboardMarkup() {
+  return `<section class="touch-keyboard"><div class="keyboard-head"><div><strong>ON-SCREEN KEYBOARD</strong><small>Tap keys to send input to the guest</small></div><button class="btn btn-ghost keyboard-toggle" data-action="toggle-keyboard" aria-expanded="false">⌨ Show keyboard</button></div><div class="keyboard-keys" id="touch-keys" hidden>${keyboardRows.map(row=>`<div class="key-row">${row.map(k=>`<button type="button" class="virtual-key${k.wide?" wide":""}" data-vkey="${esc(k.key)}" data-vcode="${k.code}">${esc(k.label)}</button>`).join("")}</div>`).join("")}</div></section>`;
+}
+const heldVirtualModifiers = new Set<string>();
+const keyCodes: Record<string,number> = {Escape:27,Tab:9,Backspace:8,Enter:13,Shift:16,Control:17,Alt:18,CapsLock:20,Delete:46,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Space:32,Minus:189,Equal:187,BracketLeft:219,BracketRight:221,Comma:188,Period:190};
+function sendVirtualKey(type:"keydown"|"keyup", key:string, code:string) {
+  const modifier = key==="Control"||key==="Alt"||key==="Shift";
+  if(type==="keydown" && modifier) heldVirtualModifiers.add(key);
+  if(type==="keyup" && modifier) heldVirtualModifiers.delete(key);
+  let value=key;
+  if(key.length===1 && heldVirtualModifiers.has("Shift")) value=/[a-z]/i.test(key)?key.toUpperCase():({"1":"!","2":"@","3":"#","4":"$","5":"%","6":"^","7":"&","8":"*","9":"(","0":")","-":"_","=":"+",",":"<",".":">"}[key]??key);
+  const event=new KeyboardEvent(type,{key:value,code,bubbles:true,cancelable:true,composed:true,ctrlKey:heldVirtualModifiers.has("Control"),altKey:heldVirtualModifiers.has("Alt"),shiftKey:heldVirtualModifiers.has("Shift")});
+  const numeric=keyCodes[code]??(code.startsWith("Key")?code.charCodeAt(3):code.startsWith("Digit")?code.charCodeAt(5):key.length===1?key.toUpperCase().charCodeAt(0):0);
+  try { Object.defineProperty(event,"keyCode",{get:()=>numeric}); Object.defineProperty(event,"which",{get:()=>numeric}); } catch {}
+  document.dispatchEvent(event);
+}
+function bindTouchKeyboard() {
+  const panel=el("#touch-keys");
+  const toggle=el(".keyboard-toggle");
+  panel?.addEventListener("pointerdown",event=>{
+    const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
+    if(!button)return;
+    event.preventDefault();
+    const key=button.dataset.vkey??"";
+    sendVirtualKey("keydown",key,button.dataset.vcode??"");
+    button.classList.add("pressed");
+    if(key!=="Control"&&key!=="Alt"&&key!=="Shift") button.dataset.keyDown="true";
+  });
+  const release=(event:Event)=>{
+    const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
+    if(!button)return;
+    const key=button.dataset.vkey??"";
+    if(key==="Control"||key==="Alt"||key==="Shift"||button.dataset.keyDown==="true") sendVirtualKey("keyup",key,button.dataset.vcode??"");
+    delete button.dataset.keyDown;
+    button.classList.remove("pressed");
+  };
+  panel?.addEventListener("pointerup",release);
+  panel?.addEventListener("pointercancel",release);
+  panel?.addEventListener("lostpointercapture",release);
+  toggle?.addEventListener("click",()=>{
+    if(!panel)return;
+    const opening=panel.hasAttribute("hidden");
+    panel.toggleAttribute("hidden",!opening);
+    toggle.setAttribute("aria-expanded",String(opening));
+    toggle.textContent=opening?"⌨ Hide keyboard":"⌨ Show keyboard";
+  });
+}
+let deferredInstallPrompt: (Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>}) | undefined;
+function setupPwaInstall() {
+  window.addEventListener("beforeinstallprompt",event=>{
+    event.preventDefault();
+    deferredInstallPrompt=event as typeof deferredInstallPrompt;
+  });
+  window.addEventListener("appinstalled",()=>{deferredInstallPrompt=undefined;notify("WEB-VM installed successfully.");});
+}
+async function installPwa() {
+  if(deferredInstallPrompt){
+    await deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt=undefined;
+    return;
+  }
+  notify(/iphone|ipad|ipod/i.test(navigator.userAgent)?"To install, tap Share in Safari, then choose Add to Home Screen.":"Use your browser menu and choose Install app or Add to Home screen.");
+}
+
 function showWorkspace(machine: MachineRecord) {
   activeMachine = machine;
   root.innerHTML = `
     <div class="workspace">
       <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
       <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> ${machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit"} virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="pause" id="pause-control">Ⅱ Pause</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
-      <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div><div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
+      <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>${keyboardMarkup()}<div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
       <div class="screen-footer"><span id="vm-status">Ready · powered off</span><span>Click inside the guest to capture keyboard input · <kbd>Ctrl</kbd> + <kbd>Alt</kbd> releases capture</span></div></section>
       <aside class="side-panel"><div class="side-heading">MACHINE DETAILS</div><div class="detail-card"><div class="detail-label">OPERATING SYSTEM IMAGE</div><strong id="active-iso">Loading…</strong><small>Boot device · CD/DVD</small></div><div class="detail-card"><div class="detail-label">HARDWARE</div><div class="spec-row"><span>${icon("memory")} Memory</span><b>${memoryLabel(machine.ram)}</b></div><div class="spec-row"><span>${icon("cpu")} Architecture</span><b>${architectureLabel(machine)}</b></div><div class="spec-row"><span>▣ Display</span><b>VGA</b></div><div class="spec-row"><span>▤ Virtual disk</span><b>64 MB · persistent</b></div></div><div class="notice"><strong>Compatibility note</strong><p>${machine.architecture === "x86_64" ? "64-bit mode uses the experimental v86_64 engine. Linux compatibility varies by distribution; this is not a full replacement for desktop virtualization." : "32-bit mode uses v86 and supports compatible legacy operating systems."} A 64 MB writable disk is saved locally when stopped. Guest networking is not configured.</p></div><div class="side-bottom"><button class="btn btn-danger-outline full" data-action="delete-machine">Delete virtual machine</button></div></aside></main><div id="toast" class="toast"></div>
     </div>`;
   bindWorkspace();
+  bindTouchKeyboard();
   void getIso(machine.isoId ?? "").then(iso => { const node=el("#active-iso"); if(node) node.textContent=iso?.name ?? "No ISO selected"; });
 }
 function bindWorkspace() {
@@ -73,7 +149,7 @@ async function renderDashboard() {
   const [isos, machines] = await Promise.all([listIsos(),getMachines()]);
   root.innerHTML = `
     <div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></div><div class="nav-caption">WORKSPACE</div><a class="nav-item active"><span>▦</span> Overview</a><a class="nav-item" href="#machines"><span>▣</span> Virtual machines <em>${machines.length}</em></a><a class="nav-item" href="#isos"><span>◉</span> ISO library <em>${isos.length}</em></a><div class="sidebar-bottom"><div class="engine-badge"><span class="live-dot"></span><div><b>Dual emulation engines</b><small>WebAssembly · x86 / x86-64</small></div></div><small class="version">WEB-VM · BROWSER EDITION</small></div></aside>
-    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span></div></header>
+    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span><button class="btn btn-ghost install-app-btn" data-action="install-app">＋ Install app</button></div></header>
     <div class="page-content"><section class="welcome"><div><div class="eyebrow">YOUR PERSONAL VIRTUAL LAB</div><h1>Virtual machines,<br><span>without the hardware.</span></h1><p>Boot compatible operating systems directly in your browser.</p></div><div class="welcome-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-chip">W</div><div class="art-caption">x86 / WASM</div></div></section>
     <section class="stats-grid"><div class="stat-card"><div class="stat-icon">▣</div><div><small>VIRTUAL MACHINES</small><strong>${machines.length}</strong><span>In your workspace</span></div></div><div class="stat-card"><div class="stat-icon">◉</div><div><small>IMPORTED ISO IMAGES</small><strong>${isos.length}</strong><span>Stored in this browser</span></div></div><div class="stat-card"><div class="stat-icon">⌁</div><div><small>EMULATION ENGINE</small><strong class="stat-text">v86</strong><span>32-bit x86 architecture</span></div></div></section>
     <section class="section-block" id="machines"><div class="section-title"><div><div class="eyebrow">YOUR ENVIRONMENT</div><h2>Virtual machines <span class="count">${machines.length}</span></h2></div><button class="btn btn-primary" data-action="create">＋ Create virtual machine</button></div>
@@ -92,6 +168,7 @@ function bindDashboard() {
     if(action==="create") { const d=el("#create-dialog") as HTMLDialogElement; if(!listIsos) return; d.showModal(); }
     if(action==="import") el("#iso-input")?.click();
     if(action==="close-modal") (el("#create-dialog") as HTMLDialogElement).close();
+    if(action==="install-app") void installPwa();
   }));
   root.querySelectorAll<HTMLElement>("[data-open]").forEach(node=>node.addEventListener("click",()=>{const mId=node.dataset.open; void getMachines().then(ms=>{const m=ms.find(x=>x.id===mId);if(m)showWorkspace(m);});}));
   root.querySelectorAll<HTMLElement>("[data-remove]").forEach(node=>node.addEventListener("click",async()=>{if(confirm("Remove this ISO from your library? Existing machines referencing it will no longer be able to boot.")){await removeIso(node.dataset.remove!);await renderDashboard();}}));
@@ -147,6 +224,7 @@ async function handleImport(file: File) {
 }
 export function renderApp(container: HTMLElement) {
   root = container;
+  setupPwaInstall();
   root.innerHTML = '<main class="startup-error"><h1>WEB-VM is starting…</h1><p>Loading your local workspace.</p></main>';
   void renderDashboard().catch(error => {
     const message = error instanceof Error ? error.message : String(error);
