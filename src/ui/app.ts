@@ -41,12 +41,12 @@ async function workspaceAction(action: string) {
   try {
     if (action === "home") { engine?.stop(); engine=undefined; activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
-    if (action === "stop") { engine?.stop(); engine=undefined; setStatus("Stopped"); notify("Virtual machine stopped."); }
+    if (action === "stop") { if(engine) await engine.stop(); engine=undefined; setStatus("Stopped"); notify("Virtual machine stopped."); }
     if (action === "restart") { if (engine?.running) engine.restart(); else await startVm(); }
     if (action === "fullscreen") engine?.fullscreen();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
-      engine?.stop(); engine=undefined; await deleteMachine(activeMachine.id); activeMachine=undefined; await renderDashboard();
+      if(engine) await engine.stop(); engine=undefined; await deleteMachine(activeMachine.id); activeMachine=undefined; await renderDashboard();
     }
   } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
 }
@@ -55,7 +55,7 @@ async function startVm() {
   const machine = activeMachine;
   const iso = machine.isoId ? await getIso(machine.isoId) : undefined;
   if (!iso) throw new Error("This machine has no available ISO. Import an ISO and create a new machine.");
-  engine?.stop(); engine = new V86Engine();
+  if(engine) await engine.stop(); engine = new V86Engine();
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
@@ -94,7 +94,7 @@ function bindDashboard() {
   drop?.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover");});
   drop?.addEventListener("dragleave",()=>drop.classList.remove("dragover"));
   drop?.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");const file=(e as DragEvent).dataTransfer?.files[0];if(file)void handleImport(file);});
-  el("#create-form")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget as HTMLFormElement;const data=new FormData(form);const machine:MachineRecord={id:uid(),name:String(data.get("name")).trim(),isoId:String(data.get("iso")),ram:Number(data.get("ram")),createdAt:Date.now(),lastUsed:0,diskSize:0};await putMachine(machine);(el("#create-dialog") as HTMLDialogElement).close();showWorkspace(machine);});
+  el("#create-form")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget as HTMLFormElement;const data=new FormData(form);const machine:MachineRecord={id:uid(),name:String(data.get("name")).trim(),isoId:String(data.get("iso")),ram:Number(data.get("ram")),createdAt:Date.now(),lastUsed:0,diskSize:64};await putMachine(machine);(el("#create-dialog") as HTMLDialogElement).close();showWorkspace(machine);});
 }
 async function handleImport(file: File) {
   const wrap=el("#upload-progress"),bar=el("#progress-bar"),value=el("#progress-value"),name=el("#progress-name");
