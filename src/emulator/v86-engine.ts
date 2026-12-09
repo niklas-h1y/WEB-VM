@@ -65,6 +65,9 @@ export class V86Engine {
       bios: { url: BASE + "bios/seabios.bin" },
       vga_bios: { url: BASE + "bios/vgabios.bin" },
       cdrom: { buffer: isoBuffer },
+      // Explicitly try the attached installer CD before the empty virtual hard disk.
+      // v86 AUTO boot order can prefer the hard disk on some BIOS configurations.
+      boot_order: 0x123,
       hda: { buffer: this.diskBuffer },
       autostart: true,
       disable_speaker: true,
