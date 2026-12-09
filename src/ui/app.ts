@@ -27,9 +27,9 @@ type VirtualKey = { label: string; key: string; code: string; wide?: boolean };
 const keyboardRows: VirtualKey[][] = [
   ["Escape","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"].map((key,i)=>({label:i===0?"Esc":key,key,code:key})),
   ["1","2","3","4","5","6","7","8","9","0","-","="].map((key,i)=>({label:key,key,code:i<10?"Digit"+key: i===10?"Minus":"Equal"})).concat([{label:"⌫",key:"Backspace",code:"Backspace",wide:true}]),
-  [{label:"Tab",key:"Tab",code:"Tab",wide:true},..."qwertyuiop".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"[",key:"[",code:"BracketLeft"},{label:"]",key:"]",code:"BracketRight"}],
+  [{label:"Tab",key:"Tab",code:"Tab",wide:true},..."qwertyuiop".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"[",key:"[",code:"BracketLeft"},{label:"]",key:"]",code:"BracketRight"},{label:";",key:";",code:"Semicolon"},{label:"\'",key:"\'",code:"Quote"}],
   [{label:"Ctrl",key:"Control",code:"ControlLeft",wide:true},{label:"Caps",key:"CapsLock",code:"CapsLock",wide:true},..."asdfghjkl".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"Enter",key:"Enter",code:"Enter",wide:true}],
-  [{label:"Shift",key:"Shift",code:"ShiftLeft",wide:true},..."zxcvbnm".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:",",key:",",code:"Comma"},{label:".",key:".",code:"Period"},{label:"Shift",key:"Shift",code:"ShiftRight",wide:true}],
+  [{label:"Shift",key:"Shift",code:"ShiftLeft",wide:true},..."zxcvbnm".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:",",key:",",code:"Comma"},{label:".",key:".",code:"Period"},{label:"/",key:"/",code:"Slash"},{label:"\\",key:"\\",code:"Backslash"},{label:"Shift",key:"Shift",code:"ShiftRight",wide:true}],
   [{label:"Ctrl",key:"Control",code:"ControlLeft",wide:true},{label:"Alt",key:"Alt",code:"AltLeft",wide:true},{label:"Space",key:" ",code:"Space",wide:true},{label:"←",key:"ArrowLeft",code:"ArrowLeft"},{label:"↑",key:"ArrowUp",code:"ArrowUp"},{label:"↓",key:"ArrowDown",code:"ArrowDown"},{label:"→",key:"ArrowRight",code:"ArrowRight"},{label:"Del",key:"Delete",code:"Delete",wide:true}]
 ];
 function keyboardMarkup() {
@@ -58,17 +58,23 @@ function bindTouchKeyboard() {
     event.preventDefault();
     try { button.setPointerCapture(event.pointerId); } catch {}
     const key=button.dataset.vkey??"";
-    sendVirtualKey("keydown",key,button.dataset.vcode??"");
+    const code=button.dataset.vcode??"";
+    if(key==="Control"||key==="Alt"||key==="Shift"){
+      if(heldVirtualModifiers.has(key)){sendVirtualKey("keyup",key,code);button.classList.remove("pressed");button.setAttribute("aria-pressed","false");}
+      else{sendVirtualKey("keydown",key,code);button.classList.add("pressed");button.setAttribute("aria-pressed","true");}
+      return;
+    }
+    sendVirtualKey("keydown",key,code);
     button.classList.add("pressed");
-    if(key!=="Control"&&key!=="Alt"&&key!=="Shift") button.dataset.keyDown="true";
+    button.dataset.keyDown="true";
   });
   const release=(event:Event)=>{
     const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
     if(!button)return;
     const key=button.dataset.vkey??"";
-    if(key==="Control"||key==="Alt"||key==="Shift"||button.dataset.keyDown==="true") sendVirtualKey("keyup",key,button.dataset.vcode??"");
+    if(button.dataset.keyDown==="true") sendVirtualKey("keyup",key,button.dataset.vcode??"");
     delete button.dataset.keyDown;
-    button.classList.remove("pressed");
+    if(key!=="Control"&&key!=="Alt"&&key!=="Shift") button.classList.remove("pressed");
   };
   panel?.addEventListener("pointerup",release);
   panel?.addEventListener("pointercancel",release);
@@ -173,7 +179,7 @@ function bindDashboard() {
     if(action==="create") { const d=el("#create-dialog") as HTMLDialogElement; if(!listIsos) return; d.showModal(); }
     if(action==="import") el("#iso-input")?.click();
     if(action==="close-modal") (el("#create-dialog") as HTMLDialogElement).close();
-    if(action==="install-app") void installPwa();
+    if(action==="install-app") void installPwa().catch(error=>notify(error instanceof Error?error.message:"Could not start app installation.",true));
   }));
   root.querySelectorAll<HTMLElement>("[data-open]").forEach(node=>node.addEventListener("click",()=>{const mId=node.dataset.open; void getMachines().then(ms=>{const m=ms.find(x=>x.id===mId);if(m)showWorkspace(m);});}));
   root.querySelectorAll<HTMLElement>("[data-remove]").forEach(node=>node.addEventListener("click",async()=>{if(confirm("Remove this ISO from your library? Existing machines referencing it will no longer be able to boot.")){await removeIso(node.dataset.remove!);await renderDashboard();}}));
