@@ -9,13 +9,15 @@
     "preview": "vite preview --host 0.0.0.0",
     "build:android": "npm run build && cap sync android",
     "android:add": "cap add android",
-    "android:sync": "cap sync android"
+    "android:sync": "cap sync android",
+    "prebuild": "node scripts/generate-icons.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "@capacitor/cli": "^7.4.3",
-    "@capacitor/android": "^7.4.3"
+    "@capacitor/android": "^7.4.3",
+    "sharp": "^0.33.5"
   },
   "dependencies": {
     "@capacitor/core": "^7.4.3"
