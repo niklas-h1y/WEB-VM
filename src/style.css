@@ -4,3 +4,26 @@
 @media(max-width:650px){.sidebar{display:none}.main-content{margin-left:0}.topbar{height:58px;padding:0 17px}.breadcrumb{display:none}.mobile-brand{display:block;font-weight:800}.mobile-brand span{color:#8796b7}.page-content{padding:18px 15px}.welcome{padding:25px 21px;min-height:180px}.welcome h1{font-size:26px}.welcome-art{width:105px;transform:scale(.75);margin-right:-15px}.stats-grid{gap:7px;margin:13px 0 30px}.stat-card{padding:11px 8px;gap:7px}.stat-icon{display:none}.stat-card small{font-size:7px}.stat-card strong{font-size:19px}.stat-card span{font-size:9px}.section-title{align-items:flex-end}.section-title h2{font-size:17px}.section-title .btn{padding:9px;font-size:9px}.upload-hint{display:none}.upload-zone{padding:12px}.footer{font-size:8px}.workspace .topbar{padding:0 13px;gap:10px}.crumb{font-size:10px}.display-panel{padding:12px}.display-toolbar{align-items:flex-start;flex-direction:column}.toolbar-actions{width:100%}.toolbar-actions .btn{flex:1;padding:9px 5px;font-size:9px}.screen-wrap,.screen{min-height:310px}.side-panel{padding:14px;grid-template-columns:1fr}.side-heading,.side-bottom{grid-column:1}.screen-footer{font-size:8px}.screen-footer span:last-child{display:none}}
 
 .screen-loading{position:absolute;inset:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:#05080eeF;color:#e6ebf5}.screen-loading[hidden]{display:none}.screen-loading strong{font-size:12px}.screen-loading span{font-size:10px;color:#8794aa}
+
+/* Touch keyboard */
+.touch-keyboard{margin:12px 0 2px;padding:12px;border:1px solid #29364b;border-radius:10px;background:#0d1522}
+.keyboard-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.keyboard-head strong,.keyboard-head small{display:block}
+.keyboard-head strong{font:10px 'DM Mono';letter-spacing:1px;color:#aab8d0}
+.keyboard-head small{font-size:9px;color:#718099;margin-top:4px}
+.keyboard-toggle{white-space:nowrap}
+.keyboard-keys{padding-top:12px;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:thin}
+.keyboard-keys[hidden]{display:none}
+.key-row{display:flex;justify-content:center;gap:5px;min-width:max-content;margin:0 auto 5px}
+.virtual-key{min-width:34px;height:38px;padding:0 9px;border:1px solid #34445f;border-radius:6px;background:#1a2639;color:#dce6f6;font:11px 'DM Sans';box-shadow:0 2px 0 #080d16;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.virtual-key.wide{min-width:54px;background:#23334d}
+.virtual-key:active,.virtual-key.pressed{background:#617df0;border-color:#91a7ff;color:white;transform:translateY(1px);box-shadow:none}
+.install-app-btn{white-space:nowrap}
+@media(max-width:650px){
+  .install-app-btn{padding:8px 9px;font-size:9px}
+  .top-actions{gap:7px}
+  .touch-keyboard{margin-top:10px;padding:9px}
+  .virtual-key{height:42px;min-width:36px;font-size:12px}
+  .virtual-key.wide{min-width:48px}
+}
+@media(pointer:coarse){button,.nav-item{min-height:42px}.icon-btn{min-width:40px;min-height:40px}}
