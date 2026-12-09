@@ -31,9 +31,10 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
 
   const promise = new Promise<EmulatorConstructor>((resolve, reject) => {
     const script = document.createElement("script");
+    script.crossOrigin = "anonymous";
     script.src = ENGINE_BASE[architecture] + (architecture === "x86" ? "build/libv86.js" : "build/v86_all.js");
     script.onload = () => {
-      const Constructor = architecture === "x86_64" ? window.V86 : (window.V86Starter ?? window.V86);
+      const Constructor = window.V86 ?? window.V86Starter;
       if (Constructor) resolve(Constructor);
       else reject(new Error("The emulator runtime loaded without its API."));
     };
@@ -78,13 +79,15 @@ export class V86Engine {
     const vm = new Starter({
       wasm_path: base + "build/v86.wasm",
       memory_size: options.machine.ram * 1024 * 1024,
-      vga_memory_size: 8 * 1024 * 1024,
+      vga_memory_size: architecture === "x86_64" ? 16 * 1024 * 1024 : 8 * 1024 * 1024,
       screen_container: options.screen,
       bios: { url: base + "bios/seabios.bin" },
       vga_bios: { url: base + "bios/vgabios.bin" },
       cdrom: { buffer: isoBuffer },
       boot_order: 0x123,
       fastboot: true,
+      // Modern 64-bit Linux kernels commonly expect ACPI/APIC devices.
+      acpi: architecture === "x86_64",
       hda: { buffer: this.diskBuffer },
       autostart: true,
       disable_speaker: true,
