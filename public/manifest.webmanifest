@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "WEB-VM",
+  "short_name": "WEB-VM",
+  "description": "A browser-based virtual PC with x86 and experimental x86-64 emulation.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "categories": [
+    "developer",
+    "education",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
