@@ -78,7 +78,7 @@ async function renderDashboard() {
     ${machines.length ? '<div class="machine-grid">'+machines.sort((a,b)=>b.lastUsed-a.lastUsed).map(m=>`<article class="machine-card"><div class="machine-card-top"><div class="machine-icon">▣</div><span class="machine-state">● Powered off</span></div><h3>${esc(m.name)}</h3><p> x86 virtual machine</p><div class="machine-meta"><span>▤ ${m.ram} GB RAM</span><span>◉ ISO attached</span></div><button class="btn btn-secondary full" data-open="${m.id}">Open machine <span>→</span></button></article>`).join("")+'</div>' : '<div class="empty-state"><div class="empty-icon">▣</div><h3>No virtual machines yet</h3><p>Create a machine and attach a bootable ISO to get started.</p><button class="btn btn-secondary" data-action="create">＋ Create your first VM</button></div>'}
     </section>
     <section class="section-block" id="isos"><div class="section-title"><div><div class="eyebrow">BOOT MEDIA</div><h2>ISO library <span class="count">${isos.length}</span></h2></div><button class="btn btn-secondary" data-action="import">＋ Import ISO</button></div>
-    <div class="upload-zone" id="drop-zone"><input type="file" id="iso-input" accept=".iso,application/x-iso9660-image,application/octet-stream" hidden><div class="upload-icon">⇧</div><div><strong>Drop an ISO image here</strong><p>or <button class="text-button" data-action="import">browse files</button> on your computer</p></div><span class="upload-hint">ISO images · Stored locally in your browser</span></div><div id="upload-progress" class="progress-wrap" hidden><div class="progress-label"><span id="progress-name">Importing…</span><b id="progress-value">0%</b></div><div class="progress-track"><div id="progress-bar"></div></div></div>
+    <div class="upload-zone" id="drop-zone" role="button" tabindex="0" aria-label="Choose an ISO file or drop it here"><input type="file" id="iso-input" accept=".iso,application/x-iso9660-image,application/octet-stream" hidden><div class="upload-icon">⇧</div><div><strong>Drop an ISO image here</strong><p>or <button class="text-button" data-action="import">browse files</button> on your computer</p></div><span class="upload-hint">ISO images · Stored locally in your browser</span></div><div id="upload-progress" class="progress-wrap" hidden><div class="progress-label"><span id="progress-name">Importing…</span><b id="progress-value">0%</b></div><div class="progress-track"><div id="progress-bar"></div></div></div>
     ${isos.length ? '<div class="iso-list">'+isos.map(i=>`<div class="iso-row"><div class="iso-file-icon">▤</div><div class="iso-info"><strong>${esc(i.name)}</strong><small>${formatBytes(i.size)} · Added ${new Date(i.addedAt).toLocaleDateString()}</small></div><span class="iso-ready">Ready</span><button class="icon-btn remove-iso" data-remove="${i.id}" title="Remove ISO">⌫</button></div>`).join("")+'</div>' : '<div class="iso-empty">Your imported ISO images will appear here.</div>'}
     </section><footer class="footer"><span>WEB-VM · Browser-based x86 emulation</span><span>ISO files remain on this device</span></footer></div></main><div id="toast" class="toast"></div></div>
     <dialog id="create-dialog" class="modal"><form id="create-form"><div class="modal-head"><div><div class="eyebrow">NEW ENVIRONMENT</div><h2>Create virtual machine</h2></div><button type="button" class="icon-btn" data-action="close-modal">×</button></div><label>Machine name<input name="name" required maxlength="48" placeholder="e.g. Debian Lab" value="My Virtual Machine"></label><label>Boot ISO<select name="iso" required>${isos.map(i=>`<option value="${i.id}">${esc(i.name)} · ${formatBytes(i.size)}</option>`).join("")}</select></label><label>Memory allocation<select name="ram"><option value="256">256 MB</option><option value="512" selected>512 MB</option><option value="1024">1024 MB</option><option value="2048">2048 MB</option></select></label><p class="modal-note">v86 emulates a 32-bit x86 PC. Memory availability depends on your browser and device. A virtual hard disk and networking are not yet configured.</p><div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit" ${isos.length ? "" : "disabled"}>Create machine →</button></div></form></dialog>`;
@@ -93,11 +93,36 @@ function bindDashboard() {
   }));
   root.querySelectorAll<HTMLElement>("[data-open]").forEach(node=>node.addEventListener("click",()=>{const mId=node.dataset.open; void getMachines().then(ms=>{const m=ms.find(x=>x.id===mId);if(m)showWorkspace(m);});}));
   root.querySelectorAll<HTMLElement>("[data-remove]").forEach(node=>node.addEventListener("click",async()=>{if(confirm("Remove this ISO from your library? Existing machines referencing it will no longer be able to boot.")){await removeIso(node.dataset.remove!);await renderDashboard();}}));
-  el("#iso-input")?.addEventListener("change", async event=>{const file=(event.target as HTMLInputElement).files?.[0];if(file) await handleImport(file);});
-  const drop=el("#drop-zone");
-  drop?.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover");});
-  drop?.addEventListener("dragleave",()=>drop.classList.remove("dragover"));
-  drop?.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");const file=(e as DragEvent).dataTransfer?.files[0];if(file)void handleImport(file);});
+  const input = el("#iso-input") as HTMLInputElement | null;
+  const drop = el("#drop-zone");
+  // The whole upload panel opens the file picker, not only the browse link.
+  drop?.addEventListener("click", event => {
+    if ((event.target as HTMLElement).closest("button")) return;
+    input?.click();
+  });
+  drop?.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      input?.click();
+    }
+  });
+  input?.addEventListener("change", async event => {
+    const picker = event.currentTarget as HTMLInputElement;
+    const file = picker.files?.[0];
+    if (file) await handleImport(file);
+    picker.value = "";
+  });
+  drop?.addEventListener("dragover", event => {
+    event.preventDefault();
+    drop.classList.add("dragover");
+  });
+  drop?.addEventListener("dragleave", () => drop.classList.remove("dragover"));
+  drop?.addEventListener("drop", event => {
+    event.preventDefault();
+    drop.classList.remove("dragover");
+    const file = (event as DragEvent).dataTransfer?.files?.[0];
+    if (file) void handleImport(file);
+  });
   el("#create-form")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget as HTMLFormElement;const data=new FormData(form);const machine:MachineRecord={id:uid(),name:String(data.get("name")).trim(),isoId:String(data.get("iso")),ram:Number(data.get("ram")),createdAt:Date.now(),lastUsed:0,diskSize:64};await putMachine(machine);(el("#create-dialog") as HTMLDialogElement).close();showWorkspace(machine);});
 }
 async function handleImport(file: File) {
