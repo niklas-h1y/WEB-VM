@@ -26,7 +26,7 @@ function notify(message: string, error = false) {
 type VirtualKey = { label: string; key: string; code: string; wide?: boolean };
 const keyboardRows: VirtualKey[][] = [
   ["Escape","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"].map((key,i)=>({label:i===0?"Esc":key,key,code:key})),
-  ["1","2","3","4","5","6","7","8","9","0","-","="].map((key,i)=>({label:key,key,code:i<10?"Digit"+key: i===10?"Minus":"Equal"})).concat([{label:"⌫",key:"Backspace",code:"Backspace",wide:true}]),
+  [...["1","2","3","4","5","6","7","8","9","0","-","="].map((key,i)=>({label:key,key,code:i<10?"Digit"+key: i===10?"Minus":"Equal"})),{label:"⌫",key:"Backspace",code:"Backspace",wide:true}],
   [{label:"Tab",key:"Tab",code:"Tab",wide:true},..."qwertyuiop".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"[",key:"[",code:"BracketLeft"},{label:"]",key:"]",code:"BracketRight"},{label:";",key:";",code:"Semicolon"},{label:"\'",key:"\'",code:"Quote"}],
   [{label:"Ctrl",key:"Control",code:"ControlLeft",wide:true},{label:"Caps",key:"CapsLock",code:"CapsLock",wide:true},..."asdfghjkl".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:"Enter",key:"Enter",code:"Enter",wide:true}],
   [{label:"Shift",key:"Shift",code:"ShiftLeft",wide:true},..."zxcvbnm".split("").map(key=>({label:key,key,code:"Key"+key.toUpperCase()})),{label:",",key:",",code:"Comma"},{label:".",key:".",code:"Period"},{label:"/",key:"/",code:"Slash"},{label:"\\",key:"\\",code:"Backslash"},{label:"Shift",key:"Shift",code:"ShiftRight",wide:true}],
