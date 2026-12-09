@@ -25,7 +25,7 @@ function showWorkspace(machine: MachineRecord) {
   root.innerHTML = `
     <div class="workspace">
       <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
-      <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> x86 virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
+      <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> x86 virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="pause" id="pause-control">Ⅱ Pause</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
       <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>
       <div class="screen-footer"><span id="vm-status">Ready · powered off</span><span>Click inside the guest to capture keyboard input · <kbd>Ctrl</kbd> + <kbd>Alt</kbd> releases capture</span></div></section>
       <aside class="side-panel"><div class="side-heading">MACHINE DETAILS</div><div class="detail-card"><div class="detail-label">OPERATING SYSTEM IMAGE</div><strong id="active-iso">Loading…</strong><small>Boot device · CD/DVD</small></div><div class="detail-card"><div class="detail-label">HARDWARE</div><div class="spec-row"><span>${icon("memory")} Memory</span><b>${machine.ram} GB</b></div><div class="spec-row"><span>${icon("cpu")} Architecture</span><b>x86 · 32-bit</b></div><div class="spec-row"><span>▣ Display</span><b>VGA</b></div></div><div class="notice"><strong>Compatibility note</strong><p>v86 emulates a 32-bit x86 PC. Modern x86-64 operating systems are not supported. Networking and persistent guest disk are not enabled in this build.</p></div><div class="side-bottom"><button class="btn btn-danger-outline full" data-action="delete-machine">Delete virtual machine</button></div></aside></main><div id="toast" class="toast"></div>
@@ -41,8 +41,8 @@ async function workspaceAction(action: string) {
   try {
     if (action === "home") { engine?.stop(); engine=undefined; activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
-    if (action === "stop") { if(engine) await engine.stop(); engine=undefined; setStatus("Stopped"); notify("Virtual machine stopped."); }
-    if (action === "restart") { if (engine?.running) engine.restart(); else await startVm(); }
+    if (action === "stop") { if(engine) await engine.stop(); engine=undefined; paused=false; setStatus("Stopped"); notify("Virtual machine stopped and disk saved."); }\n    if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }\n    if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
+    if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
     if (action === "fullscreen") engine?.fullscreen();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
@@ -55,11 +55,11 @@ async function startVm() {
   const machine = activeMachine;
   const iso = machine.isoId ? await getIso(machine.isoId) : undefined;
   if (!iso) throw new Error("This machine has no available ISO. Import an ISO and create a new machine.");
-  if(engine) await engine.stop(); engine = new V86Engine();
+  if(engine) await engine.stop(); paused=false; engine = new V86Engine();
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
-  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });
+  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });\n  const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
   notify("Emulator started. The guest BIOS is booting.");
 }
