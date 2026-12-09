@@ -96,11 +96,14 @@ function install64BitAssetUrlFix(): () => void {
     password?: string | null,
   ): void {
     const rewritten = rewrite(url);
-    if (async === undefined) {
-      originalXhrOpen.call(this, method, rewritten);
-    } else {
-      originalXhrOpen.call(this, method, rewritten, async, username, password);
-    }
+    originalXhrOpen.call(
+      this,
+      method,
+      rewritten,
+      async ?? true,
+      username ?? null,
+      password ?? null,
+    );
   };
 
   console.log("[VM] 64-bit WebAssembly URL:", wasmUrl);
