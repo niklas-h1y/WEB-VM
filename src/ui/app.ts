@@ -160,7 +160,7 @@ async function renderDashboard() {
   const [isos, machines] = await Promise.all([listIsos(),getMachines()]);
   root.innerHTML = `
     <div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></div><div class="nav-caption">WORKSPACE</div><a class="nav-item active"><span>▦</span> Overview</a><a class="nav-item" href="#machines"><span>▣</span> Virtual machines <em>${machines.length}</em></a><a class="nav-item" href="#isos"><span>◉</span> ISO library <em>${isos.length}</em></a><div class="sidebar-bottom"><div class="engine-badge"><span class="live-dot"></span><div><b>Dual emulation engines</b><small>WebAssembly · x86 / x86-64</small></div></div><small class="version">WEB-VM · BROWSER EDITION</small></div></aside>
-    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span><button class="btn btn-ghost install-app-btn" data-action="install-app">＋ Install app</button></div></header>
+    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span><button class="btn btn-ghost" data-action="about">About / Dev</button><button class="btn btn-ghost install-app-btn" data-action="install-app">＋ Install app</button></div></header>
     <div class="page-content"><section class="welcome"><div><div class="eyebrow">YOUR PERSONAL VIRTUAL LAB</div><h1>Virtual machines,<br><span>without the hardware.</span></h1><p>Boot compatible operating systems directly in your browser.</p></div><div class="welcome-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-chip">W</div><div class="art-caption">x86 / WASM</div></div></section>
     <section class="stats-grid"><div class="stat-card"><div class="stat-icon">▣</div><div><small>VIRTUAL MACHINES</small><strong>${machines.length}</strong><span>In your workspace</span></div></div><div class="stat-card"><div class="stat-icon">◉</div><div><small>IMPORTED ISO IMAGES</small><strong>${isos.length}</strong><span>Stored in this browser</span></div></div><div class="stat-card"><div class="stat-icon">⌁</div><div><small>EMULATION ENGINE</small><strong class="stat-text">v86</strong><span>32-bit x86 architecture</span></div></div></section>
     <section class="section-block" id="machines"><div class="section-title"><div><div class="eyebrow">YOUR ENVIRONMENT</div><h2>Virtual machines <span class="count">${machines.length}</span></h2></div><button class="btn btn-primary" data-action="create">＋ Create virtual machine</button></div>
@@ -173,6 +173,54 @@ async function renderDashboard() {
     <dialog id="create-dialog" class="modal"><form id="create-form"><div class="modal-head"><div><div class="eyebrow">NEW ENVIRONMENT</div><h2>Create virtual machine</h2></div><button type="button" class="icon-btn" data-action="close-modal">×</button></div><label>Machine name<input name="name" required maxlength="48" placeholder="e.g. Debian Lab" value="My Virtual Machine"></label><label>Boot ISO<select name="iso" required>${isos.map(i=>`<option value="${i.id}">${esc(i.name)} · ${formatBytes(i.size)}</option>`).join("")}</select></label><label>Architecture<select name="architecture" id="machine-architecture"><option value="x86" selected>32-bit x86 · Legacy systems</option><option value="x86_64">64-bit x86-64 · Experimental Linux support</option></select></label><label>Memory allocation<select name="ram" id="machine-ram"><option value="256">256 MB</option><option value="512" selected>512 MB</option><option value="1024">1024 MB</option><option value="2048">2048 MB</option></select></label><p class="modal-note" id="architecture-note">32-bit mode supports compatible legacy operating systems. Choose 64-bit for compatible modern Linux ISOs; support is experimental and depends on the distribution.</p><div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit" ${isos.length ? "" : "disabled"}>Create machine →</button></div></form></dialog>`;
   bindDashboard();
 }
+
+function showAbout() {
+  root.innerHTML = `
+    <div class="workspace">
+      <header class="topbar"><button class="brand" data-action="back"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">About <span>/</span> Developer tools</div></header>
+      <main class="about-page">
+        <div class="eyebrow">WEB-VM · BROWSER EDITION</div>
+        <h1>About & developer tools</h1>
+        <p class="about-lead">WEB-VM runs compatible x86 guests in your browser using WebAssembly. The 64-bit engine is experimental. This page documents the browser-console tools for debugging and reverse engineering.</p>
+        <section class="about-card">
+          <h2>Quick start</h2>
+          <p>Open your browser's developer console, paste a command, and press Enter. On desktop, usually press <kbd>F12</kbd> or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>I</kbd>.</p>
+          <div class="command-row"><code>await WEBVM.debug()</code><button class="btn btn-secondary" data-copy-command="await WEBVM.debug()">Copy</button></div>
+          <small>Loads Eruda from jsDelivr and opens its mobile-friendly developer console. This requires an internet connection and loads a third-party script only when you request it.</small>
+        </section>
+        <section class="about-card">
+          <h2>Console commands</h2>
+          <div class="command-list">
+            <div><code>WEBVM.help()</code><p>List available commands and short descriptions.</p><button class="btn btn-secondary" data-copy-command="WEBVM.help()">Copy</button></div>
+            <div><code>WEBVM.diagnostics()</code><p>Print a diagnostic snapshot: browser, page, service worker, WebAssembly, emulator globals, errors and requested resources.</p><button class="btn btn-secondary" data-copy-command="WEBVM.diagnostics()">Copy</button></div>
+            <div><code>await WEBVM.copyDiagnostics()</code><p>Collect and copy the diagnostic snapshot to your clipboard.</p><button class="btn btn-secondary" data-copy-command="await WEBVM.copyDiagnostics()">Copy</button></div>
+            <div><code>await WEBVM.debug()</code><p>Load and start Eruda, a developer console designed for mobile browsers.</p><button class="btn btn-secondary" data-copy-command="await WEBVM.debug()">Copy</button></div>
+            <div><code>WEBVM.resources()</code><p>List loaded and requested resource URLs with transfer sizes where available.</p><button class="btn btn-secondary" data-copy-command="WEBVM.resources()">Copy</button></div>
+          </div>
+        </section>
+        <section class="about-card">
+          <h2>Eruda without the helper</h2>
+          <p>If the app helper is unavailable, paste this directly into the browser console:</p>
+          <pre><code>const s = document.createElement('script');
+s.src = 'https://cdn.jsdelivr.net/npm/eruda@3.4.3/eruda.min.js';
+s.onload = () =&gt; eruda.init();
+document.head.appendChild(s);</code></pre>
+        </section>
+        <section class="about-card">
+          <h2>Privacy & safety</h2>
+          <p>Diagnostics may include page URLs, browser details, file/resource URLs, error messages and service-worker state. Review the output before sharing it. It does not intentionally include ISO contents, machine names, or disk data. Eruda is fetched from a third-party CDN only after you run the command.</p>
+        </section>
+        <div class="about-actions"><button class="btn btn-primary" data-action="back">← Back to workspace</button></div>
+      </main><div id="toast" class="toast"></div>
+    </div>`;
+  root.querySelectorAll<HTMLButtonElement>("[data-copy-command]").forEach(button => button.addEventListener("click", async () => {
+    const command = button.dataset.copyCommand ?? "";
+    try { await navigator.clipboard.writeText(command); notify("Command copied."); }
+    catch { notify("Clipboard unavailable. Select and copy the command.", true); }
+  }));
+  root.querySelectorAll<HTMLElement>('[data-action="back"]').forEach(button => button.addEventListener("click", () => void renderDashboard()));
+}
+
 function bindDashboard() {
   root.querySelectorAll<HTMLElement>("[data-action]").forEach(node => node.addEventListener("click", () => {
     const action=node.dataset.action;
@@ -180,6 +228,7 @@ function bindDashboard() {
     if(action==="import") el("#iso-input")?.click();
     if(action==="close-modal") (el("#create-dialog") as HTMLDialogElement).close();
     if(action==="install-app") void installPwa().catch(error=>notify(error instanceof Error?error.message:"Could not start app installation.",true));
+    if(action==="about") showAbout();
   }));
   root.querySelectorAll<HTMLElement>("[data-open]").forEach(node=>node.addEventListener("click",()=>{const mId=node.dataset.open; void getMachines().then(ms=>{const m=ms.find(x=>x.id===mId);if(m)showWorkspace(m);});}));
   root.querySelectorAll<HTMLElement>("[data-remove]").forEach(node=>node.addEventListener("click",async()=>{if(confirm("Remove this ISO from your library? Existing machines referencing it will no longer be able to boot.")){await removeIso(node.dataset.remove!);await renderDashboard();}}));
