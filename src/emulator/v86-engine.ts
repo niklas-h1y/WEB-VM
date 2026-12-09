@@ -26,19 +26,14 @@ const ENGINE_BASE: Record<Architecture, string> = {
 const runtimePromises = new Map<Architecture, Promise<EmulatorConstructor>>();
 
 function add64BitDemoDomStubs(): () => void {
-  // The upstream GitHub Pages build publishes v86_all.js (not libv86.js).
-  // Its bundle also runs the demo page's onload() routine. Supply the
-  // optional controls it expects and rewrite its relative prefetch links
-  // (build/v86.wasm and build/xterm.js) to the upstream host.
   const originalAppendChild = document.head.appendChild.bind(document.head);
   document.head.appendChild = ((node: Node) => {
     if (node instanceof HTMLLinkElement) {
       const href = node.getAttribute("href");
-      // xterm.js is only used by the upstream demo's optional serial terminal;
-      // WEB-VM uses its own display and does not need this prefetch.
+      // The upstream demo's serial terminal is not used by WEB-VM.
       if (href === "build/xterm.js") return node;
       if (href === "build/v86.wasm") {
-        node.href = ENGINE_BASE.x86_64 + href;
+        node.href = new URL(href, ENGINE_BASE.x86_64).href;
       }
     }
     return originalAppendChild(node);
@@ -64,6 +59,54 @@ function add64BitDemoDomStubs(): () => void {
   return () => {
     document.head.appendChild = originalAppendChild;
     wrapper.remove();
+  };
+}
+
+function install64BitAssetUrlFix(): () => void {
+  const wasmUrl = new URL("build/v86.wasm", ENGINE_BASE.x86_64).href;
+  const fallbackUrl = new URL("build/v86-fallback.wasm", ENGINE_BASE.x86_64).href;
+  const originalFetch = window.fetch.bind(window);
+  const originalXhrOpen = XMLHttpRequest.prototype.open;
+
+  const rewrite = (input: string | URL): string | URL => {
+    const raw = String(input);
+    if (raw === "build/v86.wasm" || raw.endsWith("/build/v86.wasm")) return wasmUrl;
+    if (raw === "build/v86-fallback.wasm" || raw.endsWith("/build/v86-fallback.wasm")) return fallbackUrl;
+    return input;
+  };
+
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof input === "string" || input instanceof URL) {
+      return originalFetch(rewrite(input), init);
+    }
+    if (input instanceof Request) {
+      const rewritten = rewrite(input.url);
+      if (rewritten !== input.url) {
+        return originalFetch(new Request(rewritten, input), init);
+      }
+    }
+    return originalFetch(input, init);
+  }) as typeof window.fetch;
+
+  XMLHttpRequest.prototype.open = function(
+    method: string,
+    url: string | URL,
+    async?: boolean,
+    username?: string | null,
+    password?: string | null,
+  ): void {
+    const rewritten = rewrite(url);
+    if (async === undefined) {
+      originalXhrOpen.call(this, method, rewritten);
+    } else {
+      originalXhrOpen.call(this, method, rewritten, async, username, password);
+    }
+  };
+
+  console.log("[VM] 64-bit WebAssembly URL:", wasmUrl);
+  return () => {
+    window.fetch = originalFetch;
+    XMLHttpRequest.prototype.open = originalXhrOpen;
   };
 }
 
@@ -101,6 +144,7 @@ export class V86Engine {
   private emulator?: V86Instance;
   private diskBuffer?: ArrayBuffer;
   private machineId?: string;
+  private cleanupAssetUrlFix?: () => void;
 
   async start(options: {
     screen: HTMLElement;
@@ -122,13 +166,20 @@ export class V86Engine {
     this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(16, options.machine.diskSize || 64) * 1024 * 1024);
     this.machineId = options.machine.id;
 
+    if (architecture === "x86_64") {
+      this.cleanupAssetUrlFix?.();
+      this.cleanupAssetUrlFix = install64BitAssetUrlFix();
+    }
+
+    const wasmUrl = new URL("build/v86.wasm", base).href;
+    console.log("[VM] Starting", architecture, "engine; WASM:", wasmUrl);
     const vm = new Starter({
-      wasm_path: base + "build/v86.wasm",
+      wasm_path: wasmUrl,
       memory_size: options.machine.ram * 1024 * 1024,
       vga_memory_size: architecture === "x86_64" ? 16 * 1024 * 1024 : 8 * 1024 * 1024,
       screen_container: options.screen,
-      bios: { url: base + "bios/seabios.bin" },
-      vga_bios: { url: base + "bios/vgabios.bin" },
+      bios: { url: new URL("bios/seabios.bin", base).href },
+      vga_bios: { url: new URL("bios/vgabios.bin", base).href },
       cdrom: { buffer: isoBuffer },
       boot_order: 0x123,
       fastboot: true,
@@ -141,9 +192,6 @@ export class V86Engine {
 
     this.emulator = vm;
 
-    // The experimental 64-bit browser bundle has shipped builds with an
-    // instance wrapper that does not expose the same event API as copy/v86.
-    // Do not let optional status-event wiring abort VM startup.
     const addListener = (vm as unknown as {
       add_listener?: (event: string, callback: (data?: unknown) => void) => void;
       addListener?: (event: string, callback: (data?: unknown) => void) => void;
@@ -172,6 +220,8 @@ export class V86Engine {
   async stop(): Promise<void> {
     await this.emulator?.stop();
     this.emulator = undefined;
+    this.cleanupAssetUrlFix?.();
+    this.cleanupAssetUrlFix = undefined;
     if (this.diskBuffer && this.machineId) {
       await putDisk({ machineId: this.machineId, data: this.diskBuffer });
     }
