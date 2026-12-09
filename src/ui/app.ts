@@ -111,7 +111,7 @@ export function renderApp(container: HTMLElement) {
   root.innerHTML = '<main class="startup-error"><h1>WEB-VM is starting…</h1><p>Loading your local workspace.</p></main>';
   void renderDashboard().catch(error => {
     const message = error instanceof Error ? error.message : String(error);
-    root.innerHTML = '<main class="startup-error"><h1>WEB-VM could not start</h1><p>' + esc(message) + '</p><button id="retry-startup" type="button">Try again</button></main>';
+    root.innerHTML = '<main class="startup-error" style="min-height:100vh;display:grid;align-content:center;justify-items:center;gap:14px;padding:32px;background:#090d16;color:#e8edf7;font:14px system-ui;text-align:center"><h1 style="margin:0">WEB-VM could not start</h1><p style="max-width:680px;color:#aab7ca">' + esc(message) + '</p><button id="retry-startup" type="button" style="padding:10px 18px;border:0;border-radius:7px;background:#617df0;color:white;cursor:pointer">Try again</button></main>';
     root.querySelector("#retry-startup")?.addEventListener("click", () => renderApp(container));
   });
 }
