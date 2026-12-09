@@ -41,7 +41,9 @@ async function workspaceAction(action: string) {
   try {
     if (action === "home") { engine?.stop(); engine=undefined; activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
-    if (action === "stop") { if(engine) await engine.stop(); engine=undefined; paused=false; setStatus("Stopped"); notify("Virtual machine stopped and disk saved."); }\n    if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }\n    if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
+    if (action === "stop") { if(engine) await engine.stop(); engine=undefined; paused=false; setStatus("Stopped"); notify("Virtual machine stopped and disk saved."); }
+    if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }
+    if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
     if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
     if (action === "fullscreen") engine?.fullscreen();
     if (action === "delete-machine") {
@@ -59,7 +61,8 @@ async function startVm() {
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
-  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });\n  const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
+  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });
+  const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
   notify("Emulator started. The guest BIOS is booting.");
 }
