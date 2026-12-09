@@ -1,4 +1,4 @@
-const CACHE_NAME = "web-vm-shell-v1";
+const CACHE_NAME = "web-vm-shell-v2";
 const BASE_URL = self.registration.scope;
 const SHELL = [
   BASE_URL,
@@ -21,11 +21,16 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then(response => {
-      if (response.ok) void caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
+  // Always prefer the current deployment for navigations and app code.
+  // Fall back to the shell cache only when the network is unavailable.
+  const isAppCode = /\\.(?:js|css|mjs)$/.test(url.pathname);
+  if (request.mode === "navigate" || isAppCode) {
+    event.respondWith(fetch(request, { cache: "no-cache" }).then(response => {
+      if (response.ok && response.type === "basic") {
+        void caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
+      }
       return response;
-    }).catch(async () => (await caches.match(request)) || (await caches.match(BASE_URL))));
+    }).catch(async () => (await caches.match(request)) || (request.mode === "navigate" ? await caches.match(BASE_URL) : Response.error())));
     return;
   }
 
