@@ -140,11 +140,25 @@ export class V86Engine {
     });
 
     this.emulator = vm;
-    vm.add_listener("emulator-ready", () => options.onStatus("Running"));
-    vm.add_listener("download-progress", () => options.onStatus("Loading emulator assets…"));
-    vm.add_listener("emulator-started", () => options.onStatus("Booting guest…"));
-    vm.add_listener("emulator-stopped", () => options.onStatus("Stopped"));
-    vm.add_listener("error", error => options.onError(String(error ?? "Emulator error")));
+
+    // The experimental 64-bit browser bundle has shipped builds with an
+    // instance wrapper that does not expose the same event API as copy/v86.
+    // Do not let optional status-event wiring abort VM startup.
+    const addListener = (vm as unknown as {
+      add_listener?: (event: string, callback: (data?: unknown) => void) => void;
+      addListener?: (event: string, callback: (data?: unknown) => void) => void;
+    }).add_listener ?? (vm as unknown as {
+      addListener?: (event: string, callback: (data?: unknown) => void) => void;
+    }).addListener;
+
+    if (typeof addListener === "function") {
+      addListener.call(vm, "emulator-ready", () => options.onStatus("Running"));
+      addListener.call(vm, "download-progress", () => options.onStatus("Loading emulator assets…"));
+      addListener.call(vm, "emulator-started", () => options.onStatus("Booting guest…"));
+      addListener.call(vm, "emulator-stopped", () => options.onStatus("Stopped"));
+      addListener.call(vm, "error", error => options.onError(String(error ?? "Emulator error")));
+    }
+    options.onStatus("Booting guest…");
   }
 
   async pause(): Promise<void> {
