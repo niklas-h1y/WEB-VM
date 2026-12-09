@@ -48,7 +48,7 @@ async function workspaceAction(action: string) {
     if (action === "fullscreen") engine?.fullscreen();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
-      if(engine) await engine.stop(); engine=undefined; await deleteMachine(activeMachine.id); activeMachine=undefined; await renderDashboard();
+      const machineId = activeMachine.id; if(engine) await engine.stop(); engine=undefined; await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
     }
   } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
 }
