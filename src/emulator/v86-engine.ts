@@ -1,6 +1,6 @@
 import {getDisk,putDisk,type MachineRecord} from "../services/database";
 declare global{interface Window{V86?:new(options:Record<string,unknown>)=>V86Instance;V86Starter?:new(options:Record<string,unknown>)=>V86Instance}}
-export type V86Instance={add_listener(event:string,callback:(data?:unknown)=>void):void;stop():Promise<void>;run():Promise<void>;restart():void;screen_go_fullscreen():void;save_state(callback:(state:ArrayBuffer)=>void):void;};
+export type V86Instance={add_listener(event:string,callback:(data?:unknown)=>void):void;stop():Promise<void>;run():Promise<void>;restart():void;screen_go_fullscreen():void;save_state():Promise<ArrayBuffer>;};
 const BASE="https://copy.sh/v86/";let runtime:Promise<void>|undefined;
 function loadRuntime():Promise<void>{if(window.V86||window.V86Starter)return Promise.resolve();if(!runtime)runtime=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=BASE+"build/libv86.js";s.onload=()=>window.V86||window.V86Starter?resolve():reject(new Error("v86 runtime loaded without its API."));s.onerror=()=>reject(new Error("Could not load v86. Check your internet connection or content blockers."));document.head.append(s);});return runtime;}
 export class V86Engine{
@@ -14,5 +14,5 @@ export class V86Engine{
  async pause():Promise<void>{await this.emulator?.stop();}\n async resume():Promise<void>{await this.emulator?.run();}\n async stop():Promise<void>{await this.emulator?.stop();this.emulator=undefined;if(this.diskBuffer&&this.machineId)await putDisk({machineId:this.machineId,data:this.diskBuffer});}
  restart(){this.emulator?.restart();}
  fullscreen(){this.emulator?.screen_go_fullscreen();}
- saveState():Promise<ArrayBuffer>{return new Promise((resolve,reject)=>{if(!this.emulator)return reject(new Error("No running virtual machine."));this.emulator.save_state(resolve);});}
+ saveState():Promise<ArrayBuffer>{if(!this.emulator)return Promise.reject(new Error("No running virtual machine."));return this.emulator.save_state();}
 }
