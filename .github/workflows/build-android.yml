@@ -14,6 +14,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download local x86 emulator runtime
+        run: |
+          mkdir -p public/runtime
+          curl -fL --retry 3 https://github.com/copy/v86/releases/download/latest/libv86.js -o public/runtime/libv86.js
+          curl -fL --retry 3 https://github.com/copy/v86/releases/download/latest/v86.wasm -o public/runtime/v86.wasm
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
