@@ -82,7 +82,7 @@ function install64BitAssetUrlFix(): () => void {
     if (input instanceof Request) {
       const rewritten = rewrite(input.url);
       if (rewritten !== input.url) {
-        return originalFetch(new Request(rewritten, input), init);
+        return originalFetch(rewritten, init);
       }
     }
     return originalFetch(input, init);
