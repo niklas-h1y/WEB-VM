@@ -1,3 +1,5 @@
+type WebVmLogEntry = { time: string; level: "log" | "warn" | "error"; message: string };
+
 type WebVmTools = {
   help: () => void;
   diagnostics: () => Record<string, unknown>;
@@ -10,10 +12,34 @@ type WebVmTools = {
 declare global {
   interface Window { WEBVM?: WebVmTools; eruda?: { init: (options?: unknown) => void; show?: () => void; hide?: () => void; destroy?: () => void; }
     __WEBVM_ERRORS__?: string[];
+    __WEBVM_LOGS__?: WebVmLogEntry[];
   }
 }
 
 const errors: string[] = [];
+const logHistory: WebVmLogEntry[] = window.__WEBVM_LOGS__ ?? [];
+window.__WEBVM_LOGS__ = logHistory;
+
+function captureConsole(): void {
+  for (const level of ["log", "warn", "error"] as const) {
+    const original = console[level].bind(console);
+    (console as unknown as Record<string, (...args: unknown[]) => void>)[level] = (...args: unknown[]) => {
+      const entry: WebVmLogEntry = {
+        time: new Date().toLocaleTimeString(),
+        level,
+        message: args.map(value => {
+          if (typeof value === "string") return value;
+          try { return value instanceof Error ? value.stack || value.message : JSON.stringify(value); }
+          catch { return String(value); }
+        }).join(" "),
+      };
+      logHistory.push(entry);
+      if (logHistory.length > 300) logHistory.shift();
+      window.dispatchEvent(new CustomEvent("webvm:console", { detail: entry }));
+      original(...args);
+    };
+  }
+}
 let erudaPromise: Promise<unknown> | undefined;
 const safe = (value: unknown) => { try { return String(value); } catch { return "[unavailable]"; } };
 
@@ -82,6 +108,7 @@ function loadEruda(): Promise<unknown> {
 
 export function installWebVmDevTools(): void {
   if (window.WEBVM) return;
+  captureConsole();
   window.addEventListener("error", event => {
     const target = event.target;
     const message = target instanceof HTMLElement
@@ -89,10 +116,19 @@ export function installWebVmDevTools(): void {
       : "JavaScript error: " + [event.message, event.filename, event.lineno, event.colno].join(" | ");
     errors.push(message);
     if (errors.length > 100) errors.shift();
+    const entry: WebVmLogEntry = { time: new Date().toLocaleTimeString(), level: "error", message };
+    logHistory.push(entry);
+    if (logHistory.length > 300) logHistory.shift();
+    window.dispatchEvent(new CustomEvent("webvm:console", { detail: entry }));
   }, true);
   window.addEventListener("unhandledrejection", event => {
-    errors.push("Unhandled rejection: " + safe((event.reason as Error)?.stack || event.reason));
+    const message = "Unhandled rejection: " + safe((event.reason as Error)?.stack || event.reason);
+    errors.push(message);
     if (errors.length > 100) errors.shift();
+    const entry: WebVmLogEntry = { time: new Date().toLocaleTimeString(), level: "error", message };
+    logHistory.push(entry);
+    if (logHistory.length > 300) logHistory.shift();
+    window.dispatchEvent(new CustomEvent("webvm:console", { detail: entry }));
   });
   window.WEBVM = {
     help: () => {
