@@ -12,14 +12,91 @@
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <meta name="description" content="Run compatible x86 operating systems in your browser." />
     <title>WEB-VM — Browser Virtualization</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #090d16; color: #e8edf7; font: 14px system-ui, sans-serif; }
+      #app { min-height: 100vh; }
+      .boot-fallback { min-height: 100vh; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+      .boot-fallback p { color: #aab7ca; max-width: 680px; }
+      .boot-fallback button { border: 0; border-radius: 8px; padding: 11px 16px; background: #6d8cff; color: #08101f; font: inherit; font-weight: 700; }
+      #boot-diagnostics { box-sizing: border-box; width: min(900px, 100%); max-height: 42vh; overflow: auto; padding: 12px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #34415a; border-radius: 8px; background: #101827; color: #d3def0; font: 12px/1.5 ui-monospace, monospace; }
+    </style>
   </head>
   <body>
     <div id="app">
-      <main style="min-height:100vh;display:grid;place-content:center;gap:12px;padding:24px;background:#090d16;color:#e8edf7;font:14px system-ui;text-align:center">
-        <h1 style="margin:0">WEB-VM is loading…</h1>
-        <p style="color:#aab7ca">If this message stays here, refresh the page or check your browser's cached app files.</p>
+      <main class="boot-fallback">
+        <h1>WEB-VM is loading…</h1>
+        <p>The app has not started yet. If this message stays here, the diagnostics below can help identify which file failed.</p>
       </main>
     </div>
-    <script type="module" src="./src/main.ts" onerror="document.getElementById('app').innerHTML='<main style=&quot;min-height:100vh;display:grid;place-content:center;padding:24px;background:#090d16;color:#e8edf7;font:14px system-ui;text-align:center&quot;><h1>WEB-VM could not load its app code</h1><p>Check your connection or refresh this page. The app script failed to load.</p></main>'"></script>
+    <script>
+      (() => {
+        const app = document.getElementById("app");
+        const failures = [];
+        let rendered = false;
+        const safe = value => { try { return String(value); } catch { return "[unavailable]"; } };
+        const collect = () => {
+          const resources = performance.getEntriesByType("resource").map(item => item.name);
+          const scripts = Array.from(document.scripts).map(item => item.src || "[inline script]");
+          const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(item => item.href);
+          return [
+            "WEB-VM STARTUP DIAGNOSTICS",
+            "Time: " + new Date().toISOString(),
+            "Page: " + location.href,
+            "Origin: " + location.origin,
+            "Base URI: " + document.baseURI,
+            "Online: " + navigator.onLine,
+            "User agent: " + navigator.userAgent,
+            "Service worker controller: " + (navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : "none"),
+            "",
+            "SCRIPT TAGS:",
+            ...(scripts.length ? scripts : ["(none)"]),
+            "",
+            "STYLESHEETS:",
+            ...(styles.length ? styles : ["(none loaded in document)"]),
+            "",
+            "FAILED FILES / ERRORS:",
+            ...(failures.length ? failures : ["(no browser error event captured)"]),
+            "",
+            "REQUESTED RESOURCE FILES:",
+            ...(resources.length ? resources : ["(no resource entries available)"])
+          ].join("\n");
+        };
+        const show = () => {
+          if (rendered) return;
+          rendered = true;
+          app.innerHTML = '<main class="boot-fallback"><h1>WEB-VM could not start</h1><p>The app entry file or one of its dependencies failed. Copy the diagnostics below and send them to support.</p><button id="copy-boot-diagnostics" type="button">Copy diagnostics</button><div id="boot-diagnostics"></div><p id="copy-status" aria-live="polite"></p></main>';
+          const output = document.getElementById("boot-diagnostics");
+          const refresh = () => { output.textContent = collect(); };
+          refresh();
+          document.getElementById("copy-boot-diagnostics").addEventListener("click", async () => {
+            const text = collect();
+            try {
+              await navigator.clipboard.writeText(text);
+              document.getElementById("copy-status").textContent = "Diagnostics copied. Paste them into your support message.";
+            } catch {
+              output.textContent = text + "\n\nClipboard access was blocked. Press and hold the text to select and copy it.";
+              document.getElementById("copy-status").textContent = "Clipboard unavailable — copy the text above manually.";
+            }
+          });
+        };
+        window.addEventListener("error", event => {
+          const target = event.target;
+          if (target && target !== window) {
+            const file = target.src || target.href || target.currentSrc || target.tagName || "unknown resource";
+            failures.push("Resource load error: " + safe(file));
+            show();
+            return;
+          }
+          failures.push("JavaScript error: " + safe(event.message) + " at " + safe(event.filename) + ":" + safe(event.lineno) + ":" + safe(event.colno));
+          show();
+        }, true);
+        window.addEventListener("unhandledrejection", event => {
+          failures.push("Unhandled promise rejection: " + safe(event.reason && (event.reason.stack || event.reason.message) || event.reason));
+          show();
+        });
+        window.__WEB_VM_STARTUP_DIAGNOSTICS__ = { show, collect, failures };
+      })();
+    </script>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
