@@ -1,6 +1,6 @@
 const DB_NAME="web-vm", DB_VERSION=1;
 export type IsoRecord={id:string;name:string;size:number;addedAt:number;blob:Blob};
-export type MachineRecord={id:string;name:string;isoId:string|null;ram:number;createdAt:number;lastUsed:number;diskSize:number};
+export type MachineRecord={id:string;name:string;isoId:string|null;ram:number;architecture?:"x86"|"x86_64";createdAt:number;lastUsed:number;diskSize:number};
 export type DiskRecord={machineId:string;data:ArrayBuffer};
 let connection:Promise<IDBDatabase>|undefined;
 function db():Promise<IDBDatabase>{if(!connection)connection=new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("isos"))d.createObjectStore("isos",{keyPath:"id"});if(!d.objectStoreNames.contains("machines"))d.createObjectStore("machines",{keyPath:"id"});if(!d.objectStoreNames.contains("disks"))d.createObjectStore("disks",{keyPath:"machineId"});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return connection;}
