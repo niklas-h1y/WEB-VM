@@ -1,4 +1,6 @@
 import "./style.css";
+import { installWebVmDevTools } from "./devtools";
+installWebVmDevTools();
 import { renderApp } from "./ui/app";
 const root = document.querySelector<HTMLDivElement>("#app");
 if (!root) throw new Error("Application root not found");
