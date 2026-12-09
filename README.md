@@ -31,7 +31,7 @@ ISO booting depends on the guest image being compatible with the emulated BIOS a
 
 ## Current implementation scope
 
-The current application provides ISO import/removal, IndexedDB metadata/blob storage, VM creation/deletion, RAM selection, v86 runtime loading, CD-ROM attachment, VGA display surface, and basic start/stop/restart/fullscreen controls. It does **not** yet provide a writable persistent virtual hard disk, pause/resume, configurable CPU count, boot-order settings, guest networking, or save/restore snapshots. The disk object store is reserved for a future storage adapter and is not currently connected to the emulator. These features are intentionally not represented as working controls.
+The current application provides ISO import/removal, IndexedDB metadata/blob storage, VM creation/deletion, RAM selection, v86 runtime loading, CD-ROM attachment, VGA display surface, and basic start/stop/restart/fullscreen controls. It provides a fixed 64 MB writable virtual hard disk per VM, backed by an IndexedDB ArrayBuffer and flushed when the VM is stopped. It does **not** yet provide pause/resume, configurable CPU count, boot-order settings, guest networking, or save/restore snapshots. These features are intentionally not represented as working controls.
 
 ISO import stores the selected browser File as a Blob in IndexedDB rather than converting it to base64. Starting a VM currently reads the ISO into an ArrayBuffer because the v86 CD-ROM buffer interface requires an in-memory buffer; very large images can therefore exceed browser memory even when IndexedDB has sufficient quota.
 
