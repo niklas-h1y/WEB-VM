@@ -83,9 +83,9 @@ function loadEruda(): Promise<unknown> {
 export function installWebVmDevTools(): void {
   if (window.WEBVM) return;
   window.addEventListener("error", event => {
-    const target = event.target as (HTMLElement & { src?: string; href?: string }) | null;
-    const message = target && target !== window
-      ? "Resource error: " + (target.src || target.href || target.tagName)
+    const target = event.target;
+    const message = target instanceof HTMLElement
+      ? "Resource error: " + ((target as HTMLElement & { src?: string; href?: string }).src || (target as HTMLElement & { src?: string; href?: string }).href || target.tagName)
       : "JavaScript error: " + [event.message, event.filename, event.lineno, event.colno].join(" | ");
     errors.push(message);
     if (errors.length > 100) errors.shift();
