@@ -55,6 +55,7 @@ function bindTouchKeyboard() {
     const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
     if(!button)return;
     event.preventDefault();
+    try { button.setPointerCapture(event.pointerId); } catch {}
     const key=button.dataset.vkey??"";
     sendVirtualKey("keydown",key,button.dataset.vcode??"");
     button.classList.add("pressed");
@@ -80,7 +81,10 @@ function bindTouchKeyboard() {
   });
 }
 let deferredInstallPrompt: (Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>}) | undefined;
+let pwaInstallSetup = false;
 function setupPwaInstall() {
+  if (pwaInstallSetup) return;
+  pwaInstallSetup = true;
   window.addEventListener("beforeinstallprompt",event=>{
     event.preventDefault();
     deferredInstallPrompt=event as typeof deferredInstallPrompt;
