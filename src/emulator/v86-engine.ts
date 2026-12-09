@@ -32,7 +32,10 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
   const promise = new Promise<EmulatorConstructor>((resolve, reject) => {
     const script = document.createElement("script");
     script.crossOrigin = "anonymous";
-    script.src = ENGINE_BASE[architecture] + (architecture === "x86" ? "build/libv86.js" : "build/v86_all.js");
+    // v86_all.js is the upstream demo bundle: it also runs the demo page's
+    // UI setup and crashes when WEB-VM doesn't contain the demo's DOM.
+    // libv86.js is the embeddable runtime and only exposes the V86 API.
+    script.src = ENGINE_BASE[architecture] + "build/" + (architecture === "x86" ? "libv86.js" : "libv86.js");
     script.onload = () => {
       const Constructor = window.V86 ?? window.V86Starter;
       if (Constructor) resolve(Constructor);
@@ -65,7 +68,6 @@ export class V86Engine {
     const architecture: Architecture = options.machine.architecture === "x86_64" ? "x86_64" : "x86";
     const base = ENGINE_BASE[architecture];
 
-    // Fetch/prepare independent startup resources concurrently to avoid serial waits.
     options.onStatus("Preparing virtual machine…");
     const [Starter, isoBuffer, savedDisk] = await Promise.all([
       loadRuntime(architecture),
@@ -86,7 +88,6 @@ export class V86Engine {
       cdrom: { buffer: isoBuffer },
       boot_order: 0x123,
       fastboot: true,
-      // Modern 64-bit Linux kernels commonly expect ACPI/APIC devices.
       acpi: architecture === "x86_64",
       hda: { buffer: this.diskBuffer },
       autostart: true,
