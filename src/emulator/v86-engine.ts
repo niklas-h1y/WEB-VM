@@ -158,8 +158,12 @@ export class V86Engine {
       memory_size: options.machine.ram * 1024 * 1024,
       vga_memory_size: architecture === "x86_64" ? 16 * 1024 * 1024 : 8 * 1024 * 1024,
       screen_container: options.screen,
-      bios: { url: new URL("bios/seabios.bin", base).href },
-      vga_bios: { url: new URL("bios/vgabios.bin", base).href },
+      bios: { url: architecture === "x86"
+        ? `${import.meta.env.BASE_URL}runtime/bios/seabios.bin`
+        : new URL("bios/seabios.bin", base).href },
+      vga_bios: { url: architecture === "x86"
+        ? `${import.meta.env.BASE_URL}runtime/bios/vgabios.bin`
+        : new URL("bios/vgabios.bin", base).href },
       cdrom: { buffer: isoBuffer },
       boot_order: 0x123,
       fastboot: true,
