@@ -25,11 +25,22 @@ const ENGINE_BASE: Record<Architecture, string> = {
 };
 const runtimePromises = new Map<Architecture, Promise<EmulatorConstructor>>();
 
-function add64BitDemoDomStubs(): HTMLElement {
+function add64BitDemoDomStubs(): () => void {
   // The upstream GitHub Pages build publishes v86_all.js (not libv86.js).
-  // Its bundle also runs the demo manager's onload() routine. Supply the
-  // handful of optional demo controls that routine expects, without exposing
-  // them in WEB-VM's UI, so it can finish and export window.V86.
+  // Its bundle also runs the demo page's onload() routine. Supply the
+  // optional controls it expects and rewrite its relative prefetch links
+  // (build/v86.wasm and build/xterm.js) to the upstream host.
+  const originalAppendChild = document.head.appendChild.bind(document.head);
+  document.head.appendChild = ((node: Node) => {
+    if (node instanceof HTMLLinkElement) {
+      const href = node.getAttribute("href");
+      if (href?.startsWith("build/")) {
+        node.href = ENGINE_BASE.x86_64 + href;
+      }
+    }
+    return originalAppendChild(node);
+  }) as typeof document.head.appendChild;
+
   const wrapper = document.createElement("div");
   wrapper.hidden = true;
   wrapper.setAttribute("aria-hidden", "true");
@@ -47,7 +58,10 @@ function add64BitDemoDomStubs(): HTMLElement {
     wrapper.append(element);
   }
   document.body.append(wrapper);
-  return wrapper;
+  return () => {
+    document.head.appendChild = originalAppendChild;
+    wrapper.remove();
+  };
 }
 
 function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
@@ -55,18 +69,18 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
   if (cached) return cached;
 
   const promise = new Promise<EmulatorConstructor>((resolve, reject) => {
-    const demoStubs = architecture === "x86_64" ? add64BitDemoDomStubs() : undefined;
+    const cleanupDemoCompatibility = architecture === "x86_64" ? add64BitDemoDomStubs() : undefined;
     const script = document.createElement("script");
     script.crossOrigin = "anonymous";
     script.src = ENGINE_BASE[architecture] + "build/" + (architecture === "x86" ? "libv86.js" : "v86_all.js");
     script.onload = () => {
-      demoStubs?.remove();
+      cleanupDemoCompatibility?.();
       const Constructor = window.V86 ?? window.V86Starter;
       if (Constructor) resolve(Constructor);
       else reject(new Error("The emulator runtime loaded without its API."));
     };
     script.onerror = () => {
-      demoStubs?.remove();
+      cleanupDemoCompatibility?.();
       reject(new Error(
         architecture === "x86_64"
           ? "Could not load the experimental 64-bit engine. Check your internet connection or content blockers."
