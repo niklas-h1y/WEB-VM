@@ -48,3 +48,25 @@
 .about-card pre{white-space:pre-wrap;background:#0a111d;border:1px solid #29364b;border-radius:7px;padding:13px;overflow:auto}
 .about-actions{margin-top:20px}
 @media(max-width:650px){.about-page{padding:25px 15px 50px}.about-page h1{font-size:24px}.about-card{padding:15px}.command-list>div{grid-template-columns:minmax(0,1fr) auto}}
+
+
+/* Live debug console below the guest display */
+.debug-console{margin:12px 0 2px;border:1px solid #29364b;border-radius:9px;overflow:hidden;background:#080e18}
+.debug-console-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;background:#111b2a;border-bottom:1px solid #29364b}
+.debug-console-head strong,.debug-console-head small{display:block}
+.debug-console-head strong{font:10px 'DM Mono';letter-spacing:1px;color:#aab8d0}
+.debug-console-head small{font-size:9px;color:#718099;margin-top:4px}
+.debug-console-actions{display:flex;gap:7px}
+.debug-console-actions .btn{font-size:9px;padding:7px 10px}
+.debug-console-output{height:190px;overflow:auto;padding:9px 11px;font:10px/1.6 'DM Mono',monospace;overscroll-behavior:contain}
+.debug-empty{color:#718099;padding:8px 2px}
+.debug-line{display:grid;grid-template-columns:68px 48px minmax(0,1fr);gap:8px;padding:3px 2px;border-bottom:1px solid #182337;overflow-wrap:anywhere;white-space:pre-wrap}
+.debug-line time{color:#66758d}
+.debug-line b{font-size:9px;letter-spacing:.4px}
+.debug-line.log{color:#b9c7dc}
+.debug-line.log b{color:#90a5d0}
+.debug-line.warn{color:#f0d39a;background:#332a182b}
+.debug-line.warn b{color:#e6bd70}
+.debug-line.error{color:#ffaaa9;background:#3a171b38}
+.debug-line.error b{color:#ff7777}
+@media(max-width:650px){.debug-console-output{height:160px;font-size:9px}.debug-line{grid-template-columns:58px 42px minmax(0,1fr);gap:5px}.debug-console-head{padding:9px}.debug-console-head small{max-width:175px;line-height:1.4}}
