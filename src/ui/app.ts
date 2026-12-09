@@ -1,0 +1,106 @@
+import { V86Engine } from "../emulator/v86-engine";
+import { deleteMachine, getIso, getMachines, putMachine, type MachineRecord } from "../services/database";
+import { formatBytes, importIso, listIsos, removeIso } from "../services/iso-manager";
+
+const icon = (name: string) => ({monitor:"▣",disc:"◉",plus:"+",play:"▶",stop:"■",refresh:"↻",expand:"⛶",trash:"⌫",cpu:"⌁",memory:"▤",folder:"▱"}[name] ?? "•");
+const uid = () => crypto.randomUUID();
+let engine: V86Engine | undefined;
+let activeMachine: MachineRecord | undefined;
+let selectedIso = "";
+let paused = false;
+let root: HTMLElement;
+const el = (selector: string) => root.querySelector<HTMLElement>(selector);
+const esc = (value: string) => value.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
+function setStatus(status: string) {
+  const node = el("#vm-status"); if (node) node.textContent = status;
+  const pill = el("#status-pill"); if (pill) { pill.textContent = status; pill.className = "status-pill " + (status === "Running" ? "online" : ""); }
+}
+function notify(message: string, error = false) {
+  const node = el("#toast"); if (!node) return;
+  node.textContent = message; node.className = "toast show" + (error ? " error" : "");
+  window.setTimeout(() => node.classList.remove("show"), 4200);
+}
+function showWorkspace(machine: MachineRecord) {
+  activeMachine = machine;
+  root.innerHTML = `
+    <div class="workspace">
+      <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
+      <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> x86 virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
+      <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>
+      <div class="screen-footer"><span id="vm-status">Ready · powered off</span><span>Click inside the guest to capture keyboard input · <kbd>Ctrl</kbd> + <kbd>Alt</kbd> releases capture</span></div></section>
+      <aside class="side-panel"><div class="side-heading">MACHINE DETAILS</div><div class="detail-card"><div class="detail-label">OPERATING SYSTEM IMAGE</div><strong id="active-iso">Loading…</strong><small>Boot device · CD/DVD</small></div><div class="detail-card"><div class="detail-label">HARDWARE</div><div class="spec-row"><span>${icon("memory")} Memory</span><b>${machine.ram} GB</b></div><div class="spec-row"><span>${icon("cpu")} Architecture</span><b>x86 · 32-bit</b></div><div class="spec-row"><span>▣ Display</span><b>VGA</b></div></div><div class="notice"><strong>Compatibility note</strong><p>v86 emulates a 32-bit x86 PC. Modern x86-64 operating systems are not supported. Networking and persistent guest disk are not enabled in this build.</p></div><div class="side-bottom"><button class="btn btn-danger-outline full" data-action="delete-machine">Delete virtual machine</button></div></aside></main><div id="toast" class="toast"></div>
+    </div>`;
+  bindWorkspace();
+  void getIso(machine.isoId ?? "").then(iso => { const node=el("#active-iso"); if(node) node.textContent=iso?.name ?? "No ISO selected"; });
+}
+function bindWorkspace() {
+  root.querySelectorAll<HTMLElement>("[data-action]").forEach(node => node.addEventListener("click", () => void workspaceAction(node.dataset.action ?? "")));
+}
+async function workspaceAction(action: string) {
+  if (!activeMachine) return;
+  try {
+    if (action === "home") { engine?.stop(); engine=undefined; activeMachine=undefined; await renderDashboard(); }
+    if (action === "start") await startVm();
+    if (action === "stop") { engine?.stop(); engine=undefined; setStatus("Stopped"); notify("Virtual machine stopped."); }
+    if (action === "restart") { if (engine?.running) engine.restart(); else await startVm(); }
+    if (action === "fullscreen") engine?.fullscreen();
+    if (action === "delete-machine") {
+      if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
+      engine?.stop(); engine=undefined; await deleteMachine(activeMachine.id); activeMachine=undefined; await renderDashboard();
+    }
+  } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
+}
+async function startVm() {
+  if (!activeMachine) return;
+  const machine = activeMachine;
+  const iso = machine.isoId ? await getIso(machine.isoId) : undefined;
+  if (!iso) throw new Error("This machine has no available ISO. Import an ISO and create a new machine.");
+  engine?.stop(); engine = new V86Engine();
+  const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
+  screen.innerHTML = '<div class="loading-state"><div class="spinner"></div><strong>Preparing virtual machine</strong><span>Loading ISO and emulator runtime…</span></div>';
+  setStatus("Loading");
+  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });
+  await putMachine({...machine,lastUsed:Date.now()});
+  notify("Emulator started. The guest BIOS is booting.");
+}
+async function renderDashboard() {
+  const [isos, machines] = await Promise.all([listIsos(),getMachines()]);
+  root.innerHTML = `
+    <div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></div><div class="nav-caption">WORKSPACE</div><a class="nav-item active"><span>▦</span> Overview</a><a class="nav-item" href="#machines"><span>▣</span> Virtual machines <em>${machines.length}</em></a><a class="nav-item" href="#isos"><span>◉</span> ISO library <em>${isos.length}</em></a><div class="sidebar-bottom"><div class="engine-badge"><span class="live-dot"></span><div><b>v86 engine</b><small>WebAssembly · x86</small></div></div><small class="version">WEB-VM · BROWSER EDITION</small></div></aside>
+    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span></div></header>
+    <div class="page-content"><section class="welcome"><div><div class="eyebrow">YOUR PERSONAL VIRTUAL LAB</div><h1>Virtual machines,<br><span>without the hardware.</span></h1><p>Boot compatible operating systems directly in your browser.</p></div><div class="welcome-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-chip">W</div><div class="art-caption">x86 / WASM</div></div></section>
+    <section class="stats-grid"><div class="stat-card"><div class="stat-icon">▣</div><div><small>VIRTUAL MACHINES</small><strong>${machines.length}</strong><span>In your workspace</span></div></div><div class="stat-card"><div class="stat-icon">◉</div><div><small>IMPORTED ISO IMAGES</small><strong>${isos.length}</strong><span>Stored in this browser</span></div></div><div class="stat-card"><div class="stat-icon">⌁</div><div><small>EMULATION ENGINE</small><strong class="stat-text">v86</strong><span>32-bit x86 architecture</span></div></div></section>
+    <section class="section-block" id="machines"><div class="section-title"><div><div class="eyebrow">YOUR ENVIRONMENT</div><h2>Virtual machines <span class="count">${machines.length}</span></h2></div><button class="btn btn-primary" data-action="create">＋ Create virtual machine</button></div>
+    ${machines.length ? '<div class="machine-grid">'+machines.sort((a,b)=>b.lastUsed-a.lastUsed).map(m=>`<article class="machine-card"><div class="machine-card-top"><div class="machine-icon">▣</div><span class="machine-state">● Powered off</span></div><h3>${esc(m.name)}</h3><p> x86 virtual machine</p><div class="machine-meta"><span>▤ ${m.ram} GB RAM</span><span>◉ ISO attached</span></div><button class="btn btn-secondary full" data-open="${m.id}">Open machine <span>→</span></button></article>`).join("")+'</div>' : '<div class="empty-state"><div class="empty-icon">▣</div><h3>No virtual machines yet</h3><p>Create a machine and attach a bootable ISO to get started.</p><button class="btn btn-secondary" data-action="create">＋ Create your first VM</button></div>'}
+    </section>
+    <section class="section-block" id="isos"><div class="section-title"><div><div class="eyebrow">BOOT MEDIA</div><h2>ISO library <span class="count">${isos.length}</span></h2></div><button class="btn btn-secondary" data-action="import">＋ Import ISO</button></div>
+    <div class="upload-zone" id="drop-zone"><input type="file" id="iso-input" accept=".iso,application/x-iso9660-image,application/octet-stream" hidden><div class="upload-icon">⇧</div><div><strong>Drop an ISO image here</strong><p>or <button class="text-button" data-action="import">browse files</button> on your computer</p></div><span class="upload-hint">ISO images · Stored locally in your browser</span></div><div id="upload-progress" class="progress-wrap" hidden><div class="progress-label"><span id="progress-name">Importing…</span><b id="progress-value">0%</b></div><div class="progress-track"><div id="progress-bar"></div></div></div>
+    ${isos.length ? '<div class="iso-list">'+isos.map(i=>`<div class="iso-row"><div class="iso-file-icon">▤</div><div class="iso-info"><strong>${esc(i.name)}</strong><small>${formatBytes(i.size)} · Added ${new Date(i.addedAt).toLocaleDateString()}</small></div><span class="iso-ready">Ready</span><button class="icon-btn remove-iso" data-remove="${i.id}" title="Remove ISO">⌫</button></div>`).join("")+'</div>' : '<div class="iso-empty">Your imported ISO images will appear here.</div>'}
+    </section><footer class="footer"><span>WEB-VM · Browser-based x86 emulation</span><span>ISO files remain on this device</span></footer></div></main><div id="toast" class="toast"></div></div>
+    <dialog id="create-dialog" class="modal"><form id="create-form"><div class="modal-head"><div><div class="eyebrow">NEW ENVIRONMENT</div><h2>Create virtual machine</h2></div><button type="button" class="icon-btn" data-action="close-modal">×</button></div><label>Machine name<input name="name" required maxlength="48" placeholder="e.g. Debian Lab" value="My Virtual Machine"></label><label>Boot ISO<select name="iso" required>${isos.map(i=>`<option value="${i.id}">${esc(i.name)} · ${formatBytes(i.size)}</option>`).join("")}</select></label><label>Memory allocation<select name="ram"><option value="256">256 MB</option><option value="512" selected>512 MB</option><option value="1024">1024 MB</option><option value="2048">2048 MB</option></select></label><p class="modal-note">v86 emulates a 32-bit x86 PC. Memory availability depends on your browser and device. A virtual hard disk and networking are not yet configured.</p><div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit" ${isos.length ? "" : "disabled"}>Create machine →</button></div></form></dialog>`;
+  bindDashboard();
+}
+function bindDashboard() {
+  root.querySelectorAll<HTMLElement>("[data-action]").forEach(node => node.addEventListener("click", () => {
+    const action=node.dataset.action;
+    if(action==="create") { const d=el("#create-dialog") as HTMLDialogElement; if(!listIsos) return; d.showModal(); }
+    if(action==="import") el("#iso-input")?.click();
+    if(action==="close-modal") (el("#create-dialog") as HTMLDialogElement).close();
+  }));
+  root.querySelectorAll<HTMLElement>("[data-open]").forEach(node=>node.addEventListener("click",()=>{const mId=node.dataset.open; void getMachines().then(ms=>{const m=ms.find(x=>x.id===mId);if(m)showWorkspace(m);});}));
+  root.querySelectorAll<HTMLElement>("[data-remove]").forEach(node=>node.addEventListener("click",async()=>{if(confirm("Remove this ISO from your library? Existing machines referencing it will no longer be able to boot.")){await removeIso(node.dataset.remove!);await renderDashboard();}}));
+  el("#iso-input")?.addEventListener("change", async event=>{const file=(event.target as HTMLInputElement).files?.[0];if(file) await handleImport(file);});
+  const drop=el("#drop-zone");
+  drop?.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover");});
+  drop?.addEventListener("dragleave",()=>drop.classList.remove("dragover"));
+  drop?.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");const file=(e as DragEvent).dataTransfer?.files[0];if(file)void handleImport(file);});
+  el("#create-form")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget as HTMLFormElement;const data=new FormData(form);const machine:MachineRecord={id:uid(),name:String(data.get("name")).trim(),isoId:String(data.get("iso")),ram:Number(data.get("ram")),createdAt:Date.now(),lastUsed:0,diskSize:0};await putMachine(machine);(el("#create-dialog") as HTMLDialogElement).close();showWorkspace(machine);});
+}
+async function handleImport(file: File) {
+  const wrap=el("#upload-progress"),bar=el("#progress-bar"),value=el("#progress-value"),name=el("#progress-name");
+  if(wrap)wrap.hidden=false;if(name)name.textContent=file.name;
+  try { await importIso(file,p=>{if(bar)(bar as HTMLElement).style.width=p+"%";if(value)value.textContent=p+"%";});notify("ISO imported successfully.");await renderDashboard(); }
+  catch(e){notify(e instanceof Error?e.message:"ISO import failed.",true);}
+  finally { if(wrap)wrap.hidden=true; }
+}
+export function renderApp(container: HTMLElement) { root=container; void renderDashboard().catch(e=>notify(String(e),true)); }
