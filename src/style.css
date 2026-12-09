@@ -27,3 +27,5 @@
   .virtual-key.wide{min-width:48px}
 }
 @media(pointer:coarse){button,.nav-item{min-height:42px}.icon-btn{min-width:40px;min-height:40px}}
+
+.phone_keyboard{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;clip-path:inset(50%)}
