@@ -1,6 +1,9 @@
 import { getDisk, putDisk, type MachineRecord } from "../services/database";
 
 declare global {
+  interface ImportMeta {
+    readonly env: { readonly BASE_URL: string };
+  }
   interface Window {
     V86?: new (options: Record<string, unknown>) => V86Instance;
     V86Starter?: new (options: Record<string, unknown>) => V86Instance;
@@ -63,14 +66,7 @@ function install64BitAssetUrlFix(): () => void {
     password?: string | null,
   ): void {
     const rewritten = rewrite(url);
-    originalXhrOpen.call(
-      this,
-      method,
-      rewritten,
-      async ?? true,
-      username ?? null,
-      password ?? null,
-    );
+    originalXhrOpen.call(this, method, rewritten, async ?? true, username ?? null, password ?? null);
   };
 
   console.log("[VM] 64-bit WebAssembly URL:", wasmUrl);
@@ -86,8 +82,6 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
 
   const promise = new Promise<EmulatorConstructor>((resolve, reject) => {
     const script = document.createElement("script");
-    // Use the upstream embedding build, not the optimized demo bundle: the
-    // demo bundle renames public V86 methods and is not an embeddable API.
     script.src = architecture === "x86"
       ? `${import.meta.env.BASE_URL}runtime/libv86.js`
       : "https://github.com/portlandhodl/v86_64/releases/download/latest/libv86.js";
@@ -97,11 +91,9 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
       else reject(new Error("The emulator runtime loaded without its API."));
     };
     script.onerror = () => {
-      reject(new Error(
-        architecture === "x86_64"
-          ? "Could not load the experimental 64-bit engine. Check your internet connection or content blockers."
-          : "Could not load v86. Check your internet connection or content blockers."
-      ));
+      reject(new Error(architecture === "x86_64"
+        ? "Could not load the experimental 64-bit engine. Check your internet connection or content blockers."
+        : "Could not load v86. Check your internet connection or content blockers."));
     };
     document.head.append(script);
   });
@@ -146,9 +138,7 @@ export class V86Engine {
 
     options.onStatus("Preparing virtual machine…");
     const [Starter, isoBuffer, savedDisk] = await Promise.all([
-      loadRuntime(architecture),
-      options.iso.arrayBuffer(),
-      getDisk(options.machine.id),
+      loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id),
     ]);
 
     this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(16, options.machine.diskSize || 64) * 1024 * 1024);
@@ -196,7 +186,7 @@ export class V86Engine {
 
     const addListener = (vm as unknown as {
       add_listener?: (event: string, callback: (data?: unknown) => void) => void;
-      addListener?: (event: string, callback: (data?: unknown) => void) => void;
+n      addListener?: (event: string, callback: (data?: unknown) => void) => void;
     }).add_listener ?? (vm as unknown as {
       addListener?: (event: string, callback: (data?: unknown) => void) => void;
     }).addListener;
@@ -220,8 +210,7 @@ export class V86Engine {
     const code = SET1_SCANCODES[key];
     if (code && vm.keyboard_send_scancodes) {
       vm.keyboard_send_scancodes(down ? code : code.map((value, index) =>
-        index === code.length - 1 ? value | 0x80 : value
-      ));
+        index === code.length - 1 ? value | 0x80 : value));
       return true;
     }
     if (down && key.length === 1 && vm.keyboard_send_text) {
@@ -231,13 +220,8 @@ export class V86Engine {
     return false;
   }
 
-  async pause(): Promise<void> {
-    await this.emulator?.stop();
-  }
-
-  async resume(): Promise<void> {
-    await this.emulator?.run();
-  }
+  async pause(): Promise<void> { await this.emulator?.stop(); }
+  async resume(): Promise<void> { await this.emulator?.run(); }
 
   async stop(): Promise<void> {
     await this.emulator?.stop();
@@ -249,14 +233,8 @@ export class V86Engine {
     }
   }
 
-  restart(): void {
-    this.emulator?.restart();
-  }
-
-  fullscreen(): void {
-    this.emulator?.screen_go_fullscreen();
-  }
-
+  restart(): void { this.emulator?.restart(); }
+  fullscreen(): void { this.emulator?.screen_go_fullscreen(); }
   saveState(): Promise<ArrayBuffer> {
     if (!this.emulator) return Promise.reject(new Error("No running virtual machine."));
     return this.emulator.save_state();
