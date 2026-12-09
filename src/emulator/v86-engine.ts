@@ -89,7 +89,7 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
     // Use the upstream embedding build, not the optimized demo bundle: the
     // demo bundle renames public V86 methods and is not an embeddable API.
     script.src = architecture === "x86"
-      ? ENGINE_BASE.x86 + "build/libv86.js"
+      ? "https://github.com/copy/v86/releases/download/latest/libv86.js"
       : "https://github.com/portlandhodl/v86_64/releases/download/latest/libv86.js";
     script.onload = () => {
       const Constructor = window.V86 ?? window.V86Starter;
@@ -159,7 +159,9 @@ export class V86Engine {
       this.cleanupAssetUrlFix = install64BitAssetUrlFix();
     }
 
-    const wasmUrl = new URL("build/v86.wasm", base).href;
+    const wasmUrl = architecture === "x86"
+      ? "https://github.com/copy/v86/releases/download/latest/v86.wasm"
+      : new URL("build/v86.wasm", base).href;
     console.log("[VM] Starting", architecture, "engine; WASM:", wasmUrl);
     const vm = new Starter({
       wasm_path: wasmUrl,
