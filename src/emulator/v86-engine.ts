@@ -25,43 +25,6 @@ const ENGINE_BASE: Record<Architecture, string> = {
 };
 const runtimePromises = new Map<Architecture, Promise<EmulatorConstructor>>();
 
-function add64BitDemoDomStubs(): () => void {
-  const originalAppendChild = document.head.appendChild.bind(document.head);
-  document.head.appendChild = ((node: Node) => {
-    if (node instanceof HTMLLinkElement) {
-      const href = node.getAttribute("href");
-      // The upstream demo's serial terminal is not used by WEB-VM.
-      if (href === "build/xterm.js") return node;
-      if (href === "build/v86.wasm") {
-        node.href = new URL(href, ENGINE_BASE.x86_64).href;
-      }
-    }
-    return originalAppendChild(node);
-  }) as typeof document.head.appendChild;
-
-  const wrapper = document.createElement("div");
-  wrapper.hidden = true;
-  wrapper.setAttribute("aria-hidden", "true");
-  const ids = [
-    "start_emulation", "mtu_ui", "net_device_type", "relay_url",
-    "memory_size", "vga_memory_size", "disable_audio", "acpi",
-    "boot_order", "mtu", "modem", "fda_toggle_empty_disk",
-    "fdb_toggle_empty_disk", "hda_toggle_empty_disk", "hdb_toggle_empty_disk",
-    "network_none", "network_inbrowser", "network_fetch", "network_relay",
-    "network_wisp",
-  ];
-  for (const id of ids) {
-    const element = document.createElement("div");
-    element.id = id;
-    wrapper.append(element);
-  }
-  document.body.append(wrapper);
-  return () => {
-    document.head.appendChild = originalAppendChild;
-    wrapper.remove();
-  };
-}
-
 function install64BitAssetUrlFix(): () => void {
   const wasmUrl = new URL("build/v86.wasm", ENGINE_BASE.x86_64).href;
   const fallbackUrl = new URL("build/v86-fallback.wasm", ENGINE_BASE.x86_64).href;
@@ -122,18 +85,18 @@ function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
   if (cached) return cached;
 
   const promise = new Promise<EmulatorConstructor>((resolve, reject) => {
-    const cleanupDemoCompatibility = architecture === "x86_64" ? add64BitDemoDomStubs() : undefined;
     const script = document.createElement("script");
-    script.crossOrigin = "anonymous";
-    script.src = ENGINE_BASE[architecture] + "build/" + (architecture === "x86" ? "libv86.js" : "v86_all.js");
+    // Use the upstream embedding build, not the optimized demo bundle: the
+    // demo bundle renames public V86 methods and is not an embeddable API.
+    script.src = architecture === "x86"
+      ? ENGINE_BASE.x86 + "build/libv86.js"
+      : "https://github.com/portlandhodl/v86_64/releases/download/latest/libv86.js";
     script.onload = () => {
-      cleanupDemoCompatibility?.();
       const Constructor = window.V86 ?? window.V86Starter;
       if (Constructor) resolve(Constructor);
       else reject(new Error("The emulator runtime loaded without its API."));
     };
     script.onerror = () => {
-      cleanupDemoCompatibility?.();
       reject(new Error(
         architecture === "x86_64"
           ? "Could not load the experimental 64-bit engine. Check your internet connection or content blockers."
