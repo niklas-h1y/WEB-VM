@@ -37,7 +37,8 @@ function bindWorkspace() {
   root.querySelectorAll<HTMLElement>("[data-action]").forEach(node => node.addEventListener("click", () => void workspaceAction(node.dataset.action ?? "")));
 }
 async function workspaceAction(action: string) {
-  if (!activeMachine) return;
+  const currentMachine = activeMachine;
+  if (!currentMachine) return;
   try {
     if (action === "home") { engine?.stop(); engine=undefined; activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
@@ -48,7 +49,7 @@ async function workspaceAction(action: string) {
     if (action === "fullscreen") engine?.fullscreen();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
-      const machineId = activeMachine.id; if(engine) await engine.stop(); engine=undefined; await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
+      const machineId = currentMachine.id; if(engine) await engine.stop(); engine=undefined; await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
     }
   } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
 }
