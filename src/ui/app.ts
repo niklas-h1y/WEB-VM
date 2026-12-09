@@ -57,7 +57,7 @@ async function startVm() {
   if (!iso) throw new Error("This machine has no available ISO. Import an ISO and create a new machine.");
   engine?.stop(); engine = new V86Engine();
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
-  screen.innerHTML = '<div class="loading-state"><div class="spinner"></div><strong>Preparing virtual machine</strong><span>Loading ISO and emulator runtime…</span></div>';
+  screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
   await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });
   await putMachine({...machine,lastUsed:Date.now()});
