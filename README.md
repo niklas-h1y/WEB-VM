@@ -1,6 +1,6 @@
 # WEB-VM
 
-A browser-based x86 PC emulator powered by [v86](https://github.com/copy/v86) and WebAssembly.
+A browser-based virtual PC emulator with 32-bit and experimental 64-bit x86 modes.
 
 ## Development
 
@@ -11,30 +11,31 @@ npm run dev
 
 Build with `npm run build`; preview with `npm run preview`.
 
-## Runtime
+## Emulation engines
 
-The app loads the v86 browser runtime and its BIOS/WebAssembly assets from the upstream copy.sh distribution. An internet connection is required to initialize the emulator. User ISO files and virtual disks are stored locally in IndexedDB and are not uploaded to a server.
+- **32-bit x86:** uses [v86](https://github.com/copy/v86), suitable for compatible legacy operating systems, DOS, and 32-bit Linux.
+- **64-bit x86-64 (experimental):** uses the [v86_64 fork](https://github.com/portlandhodl/v86_64), which adds long-mode CPU support and has demonstrated boots of selected Debian and Ubuntu Linux images. Compatibility is still evolving; this is not a guarantee that every 64-bit OS or Windows image will boot.
 
-## Compatibility
+Both engines run in WebAssembly in the browser. The 64-bit engine is loaded from its upstream GitHub Pages distribution. An internet connection is required to initialize either emulator.
 
-v86 emulates a 32-bit x86 PC. It is suitable for compatible legacy operating systems, FreeDOS, and selected 32-bit Linux systems. It is not an x86-64 CPU emulator: modern 64-bit Linux distributions and Windows 10/11 are not supported. Guest networking is not currently configured by this application.
+## Startup and performance
 
-ISO booting depends on the guest image being compatible with the emulated BIOS and devices. Browser memory, IndexedDB quotas, and performance vary by device. Large ISO files are kept in IndexedDB and passed to the emulator as browser buffers when starting a VM, so starting a VM requires sufficient available memory.
+Startup resources (the emulator runtime, ISO buffer, and saved virtual disk) are prepared concurrently. Fast boot is enabled to skip the BIOS boot menu. The ISO is still read into browser memory because the current local-ISO integration passes it to the emulator as an in-memory buffer; very large images can exceed available browser memory. Performance depends heavily on the host device and browser.
 
-## Architecture
+## Storage and compatibility
+
+ISO files and virtual disks are stored locally in IndexedDB and are not uploaded to a server. Each VM currently has a fixed 64 MB writable disk, saved when the VM is stopped. Guest networking, configurable CPU count, and save/restore snapshots are not yet implemented.
+
+Old machines created before the architecture selector continue to use 32-bit x86 by default. Memory is configured in MB; 64-bit guests should generally be given at least 1 GB RAM, subject to browser/device limits.
+
+## Project structure
 
 - `src/services/database.ts`: IndexedDB persistence for machines, ISO metadata, and disk data.
 - `src/services/iso-manager.ts`: ISO import, validation, progress, and removal.
-- `src/emulator/v86-engine.ts`: isolated v86 lifecycle adapter.
+- `src/emulator/v86-engine.ts`: runtime selection and emulator lifecycle adapter.
 - `src/ui/app.ts`: dashboard, machine workspace, and UI event wiring.
 - `src/style.css`: responsive dark interface.
 
-## Current implementation scope
-
-The current application provides ISO import/removal, IndexedDB metadata/blob storage, VM creation/deletion, RAM selection, v86 runtime loading, CD-ROM attachment, VGA display surface, keyboard/mouse input through v86, and start/stop/restart/pause/resume/fullscreen controls. It provides a fixed 64 MB writable virtual hard disk per VM, backed by an IndexedDB ArrayBuffer and flushed when the VM is stopped. It does **not** yet provide configurable CPU count, boot-order settings, guest networking, or save/restore snapshots. These features are intentionally not represented as working controls.
-
-ISO import validates the .iso extension and non-empty file size, then stores the selected browser File as a Blob in IndexedDB rather than converting it to base64. Starting a VM currently reads the ISO into an ArrayBuffer because the v86 CD-ROM buffer interface requires an in-memory buffer; very large images can therefore exceed browser memory even when IndexedDB has sufficient quota.
-
 ## Privacy
 
-ISO files and virtual disks stay in the current browser profile. Clearing site data removes them. The v86 runtime and firmware are fetched from the upstream distribution at runtime.
+ISO files and virtual disks stay in the current browser profile. Clearing site data removes them. Emulator runtimes and firmware are fetched from upstream distributions at runtime.
