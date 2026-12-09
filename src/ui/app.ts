@@ -99,6 +99,10 @@ function sendVirtualKey(type:"keydown"|"keyup", key:string, code:string) {
   const event=new KeyboardEvent(type,{key:value,code,bubbles:true,cancelable:true,composed:true,ctrlKey:heldVirtualModifiers.has("Control"),altKey:heldVirtualModifiers.has("Alt"),shiftKey:heldVirtualModifiers.has("Shift")});
   const numeric=keyCodes[code]??(code.startsWith("Key")?code.charCodeAt(3):code.startsWith("Digit")?code.charCodeAt(5):key.length===1?key.toUpperCase().charCodeAt(0):0);
   try { Object.defineProperty(event,"keyCode",{get:()=>numeric}); Object.defineProperty(event,"which",{get:()=>numeric}); } catch {}
+  // Send touch-keyboard input directly to the emulated PS/2 controller.
+  // Synthetic DOM keyboard events are not trusted and mobile browsers may not
+  // deliver them to the emulator's keyboard listener.
+  if (engine?.sendKey(code, type === "keydown")) return;
   const target=document.getElementById("touch-keyboard-target") ?? document.body;
   target.dispatchEvent(event);
 }
