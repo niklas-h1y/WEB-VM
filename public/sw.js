@@ -3,7 +3,9 @@ const BASE_URL = self.registration.scope;
 const SHELL = [
   BASE_URL,
   new URL("manifest.webmanifest", BASE_URL).href,
-  new URL("icons/icon.svg", BASE_URL).href
+  new URL("icons/icon.svg", BASE_URL).href,
+  new URL("icons/icon-192.png", BASE_URL).href,
+  new URL("icons/icon-512.png", BASE_URL).href
 ];
 
 self.addEventListener("install", event => {
