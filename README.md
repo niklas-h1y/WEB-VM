@@ -2,6 +2,14 @@
 
 A browser-based virtual PC emulator with 32-bit and experimental 64-bit x86 modes.
 
+## Mobile app, PWA, and APK
+
+- **On-screen keyboard:** open a VM and tap “Show keyboard” below the guest display. It provides letters, numbers, function keys, modifiers, navigation, and Enter/Backspace for touch devices.
+- **Installable PWA:** visit the HTTPS site in a supported browser and use “Install app” (or the browser menu). On iPhone/iPad, use Safari Share → Add to Home Screen. The service worker caches the app shell and same-origin assets; emulator firmware/runtime downloads still need an internet connection.
+- **Android APK:** every push to `main` triggers the “Build Android APK” workflow. Open the repository’s Actions tab, select the latest successful run, and download the `web-vm-android-debug-apk` artifact. It is a debug APK for testing/sideloading, not a Play Store-signed release. The native project is generated in CI with Capacitor.
+
+To build locally, install Android Studio and the Android SDK, then run `npm install`, `npm run build`, `npx cap add android`, `npx cap sync android`, and build the Android project with Gradle or Android Studio.
+
 ## Development
 
 ```bash
