@@ -106,4 +106,12 @@ async function handleImport(file: File) {
   catch(e){notify(e instanceof Error?e.message:"ISO import failed.",true);}
   finally { if(wrap)wrap.hidden=true; }
 }
-export function renderApp(container: HTMLElement) { root=container; void renderDashboard().catch(e=>notify(String(e),true)); }
+export function renderApp(container: HTMLElement) {
+  root = container;
+  root.innerHTML = '<main class="startup-error"><h1>WEB-VM is starting…</h1><p>Loading your local workspace.</p></main>';
+  void renderDashboard().catch(error => {
+    const message = error instanceof Error ? error.message : String(error);
+    root.innerHTML = '<main class="startup-error"><h1>WEB-VM could not start</h1><p>' + esc(message) + '</p><button id="retry-startup" type="button">Try again</button></main>';
+    root.querySelector("#retry-startup")?.addEventListener("click", () => renderApp(container));
+  });
+}
