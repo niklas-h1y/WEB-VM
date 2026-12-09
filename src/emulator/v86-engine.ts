@@ -16,24 +16,37 @@ export type V86Instance = {
   save_state(): Promise<ArrayBuffer>;
 };
 
-const BASE = "https://copy.sh/v86/";
-let runtime: Promise<void> | undefined;
+type Architecture = "x86" | "x86_64";
+type EmulatorConstructor = new (options: Record<string, unknown>) => V86Instance;
 
-function loadRuntime(): Promise<void> {
-  if (window.V86 || window.V86Starter) return Promise.resolve();
-  if (!runtime) {
-    runtime = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = BASE + "build/libv86.js";
-      script.onload = () => {
-        if (window.V86 || window.V86Starter) resolve();
-        else reject(new Error("v86 runtime loaded without its API."));
-      };
-      script.onerror = () => reject(new Error("Could not load v86. Check your internet connection or content blockers."));
-      document.head.append(script);
-    });
-  }
-  return runtime;
+const ENGINE_BASE: Record<Architecture, string> = {
+  x86: "https://copy.sh/v86/",
+  x86_64: "https://portlandhodl.github.io/v86_64/",
+};
+const runtimePromises = new Map<Architecture, Promise<EmulatorConstructor>>();
+
+function loadRuntime(architecture: Architecture): Promise<EmulatorConstructor> {
+  const cached = runtimePromises.get(architecture);
+  if (cached) return cached;
+
+  const promise = new Promise<EmulatorConstructor>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = ENGINE_BASE[architecture] + (architecture === "x86" ? "build/libv86.js" : "build/v86_all.js");
+    script.onload = () => {
+      const Constructor = architecture === "x86_64" ? window.V86 : (window.V86Starter ?? window.V86);
+      if (Constructor) resolve(Constructor);
+      else reject(new Error("The emulator runtime loaded without its API."));
+    };
+    script.onerror = () => reject(new Error(
+      architecture === "x86_64"
+        ? "Could not load the experimental 64-bit engine. Check your internet connection or content blockers."
+        : "Could not load v86. Check your internet connection or content blockers."
+    ));
+    document.head.append(script);
+  });
+  runtimePromises.set(architecture, promise);
+  promise.catch(() => runtimePromises.delete(architecture));
+  return promise;
 }
 
 export class V86Engine {
@@ -48,26 +61,30 @@ export class V86Engine {
     onStatus: (status: string) => void;
     onError: (message: string) => void;
   }): Promise<void> {
-    await loadRuntime();
-    const isoBuffer = await options.iso.arrayBuffer();
-    const Starter = window.V86 ?? window.V86Starter;
-    if (!Starter) throw new Error("v86 API unavailable.");
+    const architecture: Architecture = options.machine.architecture === "x86_64" ? "x86_64" : "x86";
+    const base = ENGINE_BASE[architecture];
 
-    const savedDisk = await getDisk(options.machine.id);
+    // Fetch/prepare independent startup resources concurrently to avoid serial waits.
+    options.onStatus("Preparing virtual machine…");
+    const [Starter, isoBuffer, savedDisk] = await Promise.all([
+      loadRuntime(architecture),
+      options.iso.arrayBuffer(),
+      getDisk(options.machine.id),
+    ]);
+
     this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(16, options.machine.diskSize || 64) * 1024 * 1024);
     this.machineId = options.machine.id;
 
     const vm = new Starter({
-      wasm_path: BASE + "build/v86.wasm",
+      wasm_path: base + "build/v86.wasm",
       memory_size: options.machine.ram * 1024 * 1024,
       vga_memory_size: 8 * 1024 * 1024,
       screen_container: options.screen,
-      bios: { url: BASE + "bios/seabios.bin" },
-      vga_bios: { url: BASE + "bios/vgabios.bin" },
+      bios: { url: base + "bios/seabios.bin" },
+      vga_bios: { url: base + "bios/vgabios.bin" },
       cdrom: { buffer: isoBuffer },
-      // Explicitly try the attached installer CD before the empty virtual hard disk.
-      // v86 AUTO boot order can prefer the hard disk on some BIOS configurations.
       boot_order: 0x123,
+      fastboot: true,
       hda: { buffer: this.diskBuffer },
       autostart: true,
       disable_speaker: true,
