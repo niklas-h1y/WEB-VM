@@ -186,7 +186,7 @@ export class V86Engine {
 
     const addListener = (vm as unknown as {
       add_listener?: (event: string, callback: (data?: unknown) => void) => void;
-n      addListener?: (event: string, callback: (data?: unknown) => void) => void;
+      addListener?: (event: string, callback: (data?: unknown) => void) => void;
     }).add_listener ?? (vm as unknown as {
       addListener?: (event: string, callback: (data?: unknown) => void) => void;
     }).addListener;
