@@ -29,6 +29,12 @@ ISO booting depends on the guest image being compatible with the emulated BIOS a
 - `src/ui/app.ts`: dashboard, machine workspace, and UI event wiring.
 - `src/style.css`: responsive dark interface.
 
+## Current implementation scope
+
+The current application provides ISO import/removal, IndexedDB metadata/blob storage, VM creation/deletion, RAM selection, v86 runtime loading, CD-ROM attachment, VGA display surface, and basic start/stop/restart/fullscreen controls. It does **not** yet provide a writable persistent virtual hard disk, pause/resume, configurable CPU count, boot-order settings, guest networking, or save/restore snapshots. The disk object store is reserved for a future storage adapter and is not currently connected to the emulator. These features are intentionally not represented as working controls.
+
+ISO import stores the selected browser File as a Blob in IndexedDB rather than converting it to base64. Starting a VM currently reads the ISO into an ArrayBuffer because the v86 CD-ROM buffer interface requires an in-memory buffer; very large images can therefore exceed browser memory even when IndexedDB has sufficient quota.
+
 ## Privacy
 
 ISO files and virtual disks stay in the current browser profile. Clearing site data removes them. The v86 runtime and firmware are fetched from the upstream distribution at runtime.
