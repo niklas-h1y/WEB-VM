@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 
-// GitHub Pages serves this project from /WEB-VM/ rather than the domain root.
-export default defineConfig({
-  base: "/WEB-VM/",
-});
+// Relative asset URLs work both under GitHub Pages (/WEB-VM/) and inside
+// Capacitor's local WebView (https://localhost/).
+export default defineConfig({ base: "./" });
