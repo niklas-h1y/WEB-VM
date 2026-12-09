@@ -75,17 +75,21 @@ function install64BitAssetUrlFix(): () => void {
     return input;
   };
 
-  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    if (typeof input === "string" || input instanceof URL) {
-      return originalFetch(rewrite(input), init);
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const originalUrl = input instanceof Request ? input.url : String(input);
+    const rewritten = rewrite(originalUrl);
+    const response = await originalFetch(rewritten, init);
+    if (originalUrl.includes("v86.wasm") || String(rewritten).includes("v86.wasm")) {
+      console.log("[VM] 64-bit WASM response:", {
+        requested: originalUrl,
+        fetched: String(rewritten),
+        status: response.status,
+        ok: response.ok,
+        contentType: response.headers.get("content-type"),
+        contentLength: response.headers.get("content-length"),
+      });
     }
-    if (input instanceof Request) {
-      const rewritten = rewrite(input.url);
-      if (rewritten !== input.url) {
-        return originalFetch(rewritten, init);
-      }
-    }
-    return originalFetch(input, init);
+    return response;
   }) as typeof window.fetch;
 
   XMLHttpRequest.prototype.open = function(
@@ -194,6 +198,18 @@ export class V86Engine {
     });
 
     this.emulator = vm;
+    (window as Window & { __WEBVM_EMULATOR__?: unknown }).__WEBVM_EMULATOR__ = vm;
+    const instance = vm as unknown as Record<string, unknown>;
+    console.log("[VM] Emulator instance created; API:", {
+      constructor: (vm as unknown as { constructor?: { name?: string } }).constructor?.name,
+      ownKeys: Object.keys(instance),
+      prototypeKeys: Object.getOwnPropertyNames(Object.getPrototypeOf(vm) ?? {}),
+      add_listener: typeof instance.add_listener,
+      addListener: typeof instance.addListener,
+      stop: typeof instance.stop,
+      run: typeof instance.run,
+      restart: typeof instance.restart,
+    });
 
     const addListener = (vm as unknown as {
       add_listener?: (event: string, callback: (data?: unknown) => void) => void;
