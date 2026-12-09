@@ -34,7 +34,10 @@ function add64BitDemoDomStubs(): () => void {
   document.head.appendChild = ((node: Node) => {
     if (node instanceof HTMLLinkElement) {
       const href = node.getAttribute("href");
-      if (href?.startsWith("build/")) {
+      // xterm.js is only used by the upstream demo's optional serial terminal;
+      // WEB-VM uses its own display and does not need this prefetch.
+      if (href === "build/xterm.js") return node;
+      if (href === "build/v86.wasm") {
         node.href = ENGINE_BASE.x86_64 + href;
       }
     }
