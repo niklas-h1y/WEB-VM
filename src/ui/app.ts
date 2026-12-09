@@ -33,7 +33,7 @@ const keyboardRows: VirtualKey[][] = [
   [{label:"Ctrl",key:"Control",code:"ControlLeft",wide:true},{label:"Alt",key:"Alt",code:"AltLeft",wide:true},{label:"Space",key:" ",code:"Space",wide:true},{label:"←",key:"ArrowLeft",code:"ArrowLeft"},{label:"↑",key:"ArrowUp",code:"ArrowUp"},{label:"↓",key:"ArrowDown",code:"ArrowDown"},{label:"→",key:"ArrowRight",code:"ArrowRight"},{label:"Del",key:"Delete",code:"Delete",wide:true}]
 ];
 function keyboardMarkup() {
-  return `<section class="touch-keyboard"><div class="keyboard-head"><div><strong>ON-SCREEN KEYBOARD</strong><small>Tap keys to send input to the guest</small></div><button class="btn btn-ghost keyboard-toggle" data-action="toggle-keyboard" aria-expanded="false">⌨ Show keyboard</button></div><div class="keyboard-keys" id="touch-keys" hidden>${keyboardRows.map(row=>`<div class="key-row">${row.map(k=>`<button type="button" class="virtual-key${k.wide?" wide":""}" data-vkey="${esc(k.key)}" data-vcode="${k.code}">${esc(k.label)}</button>`).join("")}</div>`).join("")}</div></section>`;
+  return `<section class="touch-keyboard"><div class="keyboard-head"><div><strong>ON-SCREEN KEYBOARD</strong><small>Tap keys to send input to the guest</small></div><button class="btn btn-ghost keyboard-toggle" data-action="toggle-keyboard" aria-expanded="false">⌨ Show keyboard</button></div><span id="touch-keyboard-target" class="phone_keyboard" aria-hidden="true" tabindex="-1"></span><div class="keyboard-keys" id="touch-keys" hidden>${keyboardRows.map(row=>`<div class="key-row">${row.map(k=>`<button type="button" class="virtual-key${k.wide?" wide":""}" data-vkey="${esc(k.key)}" data-vcode="${k.code}">${esc(k.label)}</button>`).join("")}</div>`).join("")}</div></section>`;
 }
 const heldVirtualModifiers = new Set<string>();
 const keyCodes: Record<string,number> = {Escape:27,Tab:9,Backspace:8,Enter:13,Shift:16,Control:17,Alt:18,CapsLock:20,Delete:46,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Space:32,Minus:189,Equal:187,BracketLeft:219,BracketRight:221,Comma:188,Period:190};
@@ -46,7 +46,8 @@ function sendVirtualKey(type:"keydown"|"keyup", key:string, code:string) {
   const event=new KeyboardEvent(type,{key:value,code,bubbles:true,cancelable:true,composed:true,ctrlKey:heldVirtualModifiers.has("Control"),altKey:heldVirtualModifiers.has("Alt"),shiftKey:heldVirtualModifiers.has("Shift")});
   const numeric=keyCodes[code]??(code.startsWith("Key")?code.charCodeAt(3):code.startsWith("Digit")?code.charCodeAt(5):key.length===1?key.toUpperCase().charCodeAt(0):0);
   try { Object.defineProperty(event,"keyCode",{get:()=>numeric}); Object.defineProperty(event,"which",{get:()=>numeric}); } catch {}
-  document.dispatchEvent(event);
+  const target=document.getElementById("touch-keyboard-target") ?? document.body;
+  target.dispatchEvent(event);
 }
 function bindTouchKeyboard() {
   const panel=el("#touch-keys");
