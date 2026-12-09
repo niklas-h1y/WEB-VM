@@ -23,7 +23,7 @@ self.addEventListener("fetch", event => {
 
   // Always prefer the current deployment for navigations and app code.
   // Fall back to the shell cache only when the network is unavailable.
-  const isAppCode = /\\.(?:js|css|mjs)$/.test(url.pathname);
+  const isAppCode = /\.(?:js|css|mjs)$/.test(url.pathname);
   if (request.mode === "navigate" || isAppCode) {
     event.respondWith(fetch(request, { cache: "no-cache" }).then(response => {
       if (response.ok && response.type === "basic") {
