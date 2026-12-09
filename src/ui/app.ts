@@ -9,6 +9,7 @@ let activeMachine: MachineRecord | undefined;
 let selectedIso = "";
 let paused = false;
 let root: HTMLElement;
+let debugConsoleCleanup: (() => void) | undefined;
 const el = (selector: string) => root.querySelector<HTMLElement>(selector);
 const memoryLabel = (mb: number) => mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`;
 const architectureLabel = (machine: MachineRecord) => machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit";
@@ -21,6 +22,58 @@ function notify(message: string, error = false) {
   const node = el("#toast"); if (!node) return;
   node.textContent = message; node.className = "toast show" + (error ? " error" : "");
   window.setTimeout(() => node.classList.remove("show"), 4200);
+}
+
+type DebugEntry = { time: string; level: "log" | "warn" | "error"; message: string };
+function debugConsoleMarkup() {
+  return `<section class="debug-console" aria-label="Virtual machine debug console">
+    <div class="debug-console-head">
+      <div><strong>DEBUG CONSOLE</strong><small>Browser logs, warnings, errors and VM events</small></div>
+      <div class="debug-console-actions"><button class="btn btn-ghost" data-debug-action="clear">Clear</button><button class="btn btn-ghost" data-debug-action="copy">Copy logs</button></div>
+    </div>
+    <div class="debug-console-output" id="debug-console-output" role="log" aria-live="polite"><div class="debug-empty">Console is ready. Start the VM to see emulator output.</div></div>
+  </section>`;
+}
+function bindDebugConsole() {
+  debugConsoleCleanup?.();
+  const output = el("#debug-console-output");
+  if (!output) return;
+  const append = (entry: DebugEntry) => {
+    output.querySelector(".debug-empty")?.remove();
+    const row = document.createElement("div");
+    row.className = "debug-line " + entry.level;
+    const time = document.createElement("time");
+    time.textContent = entry.time;
+    const level = document.createElement("b");
+    level.textContent = entry.level.toUpperCase();
+    const message = document.createElement("span");
+    message.textContent = entry.message;
+    row.append(time, level, message);
+    output.append(row);
+    while (output.childElementCount > 300) output.firstElementChild?.remove();
+    output.scrollTop = output.scrollHeight;
+  };
+  const history = (window as Window & { __WEBVM_LOGS__?: DebugEntry[] }).__WEBVM_LOGS__ ?? [];
+  history.slice(-100).forEach(append);
+  const onConsole = (event: Event) => append((event as CustomEvent<DebugEntry>).detail);
+  window.addEventListener("webvm:console", onConsole);
+  root.querySelectorAll<HTMLButtonElement>("[data-debug-action]").forEach(button => button.addEventListener("click", async () => {
+    if (button.dataset.debugAction === "clear") {
+      output.replaceChildren();
+      const empty = document.createElement("div");
+      empty.className = "debug-empty";
+      empty.textContent = "Console cleared. New messages will appear here.";
+      output.append(empty);
+      const logs = (window as Window & { __WEBVM_LOGS__?: DebugEntry[] }).__WEBVM_LOGS__;
+      if (logs) logs.length = 0;
+    }
+    if (button.dataset.debugAction === "copy") {
+      const logs = (window as Window & { __WEBVM_LOGS__?: DebugEntry[] }).__WEBVM_LOGS__ ?? [];
+      try { await navigator.clipboard.writeText(logs.map(item => `[${item.time}] [${item.level.toUpperCase()}] ${item.message}`).join("\\n")); notify("Debug logs copied."); }
+      catch { notify("Could not access clipboard.", true); }
+    }
+  }));
+  debugConsoleCleanup = () => window.removeEventListener("webvm:console", onConsole);
 }
 
 type VirtualKey = { label: string; key: string; code: string; wide?: boolean };
@@ -114,12 +167,13 @@ function showWorkspace(machine: MachineRecord) {
     <div class="workspace">
       <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
       <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> ${machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit"} virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="pause" id="pause-control">Ⅱ Pause</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
-      <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>${keyboardMarkup()}<div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
+      <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>${debugConsoleMarkup()}${keyboardMarkup()}<div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
       <div class="screen-footer"><span id="vm-status">Ready · powered off</span><span>Click inside the guest to capture keyboard input · <kbd>Ctrl</kbd> + <kbd>Alt</kbd> releases capture</span></div></section>
       <aside class="side-panel"><div class="side-heading">MACHINE DETAILS</div><div class="detail-card"><div class="detail-label">OPERATING SYSTEM IMAGE</div><strong id="active-iso">Loading…</strong><small>Boot device · CD/DVD</small></div><div class="detail-card"><div class="detail-label">HARDWARE</div><div class="spec-row"><span>${icon("memory")} Memory</span><b>${memoryLabel(machine.ram)}</b></div><div class="spec-row"><span>${icon("cpu")} Architecture</span><b>${architectureLabel(machine)}</b></div><div class="spec-row"><span>▣ Display</span><b>VGA</b></div><div class="spec-row"><span>▤ Virtual disk</span><b>64 MB · persistent</b></div></div><div class="notice"><strong>Compatibility note</strong><p>${machine.architecture === "x86_64" ? "64-bit mode uses the experimental v86_64 engine. Linux compatibility varies by distribution; this is not a full replacement for desktop virtualization." : "32-bit mode uses v86 and supports compatible legacy operating systems."} A 64 MB writable disk is saved locally when stopped. Guest networking is not configured.</p></div><div class="side-bottom"><button class="btn btn-danger-outline full" data-action="delete-machine">Delete virtual machine</button></div></aside></main><div id="toast" class="toast"></div>
     </div>`;
   bindWorkspace();
   bindTouchKeyboard();
+  bindDebugConsole();
   void getIso(machine.isoId ?? "").then(iso => { const node=el("#active-iso"); if(node) node.textContent=iso?.name ?? "No ISO selected"; });
 }
 function bindWorkspace() {
@@ -151,7 +205,7 @@ async function startVm() {
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
-  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => setStatus(status), onError: message => notify(message, true) });
+  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => { setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true); } });
   const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
   notify("Emulator started. The guest BIOS is booting.");
