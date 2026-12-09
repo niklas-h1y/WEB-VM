@@ -107,41 +107,48 @@ function sendVirtualKey(type:"keydown"|"keyup", key:string, code:string) {
   target.dispatchEvent(event);
 }
 function bindTouchKeyboard() {
-  const panel=el("#touch-keys");
-  const toggle=el(".keyboard-toggle");
-  panel?.addEventListener("pointerdown",event=>{
-    const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
-    if(!button)return;
+  const panel = el("#touch-keys");
+  const toggle = el(".keyboard-toggle");
+
+  // Use click rather than pointer capture: mobile browsers reliably synthesize
+  // click for taps, while pointer capture can retarget pointerup and lose key
+  // releases on some touch screens.
+  panel?.addEventListener("click", event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
+    if (!button) return;
     event.preventDefault();
-    try { button.setPointerCapture(event.pointerId); } catch {}
-    const key=button.dataset.vkey??"";
-    const code=button.dataset.vcode??"";
-    if(key==="Control"||key==="Alt"||key==="Shift"){
-      if(heldVirtualModifiers.has(key)){sendVirtualKey("keyup",key,code);button.classList.remove("pressed");button.setAttribute("aria-pressed","false");}
-      else{sendVirtualKey("keydown",key,code);button.classList.add("pressed");button.setAttribute("aria-pressed","true");}
+
+    const key = button.dataset.vkey ?? "";
+    const code = button.dataset.vcode ?? "";
+    const modifier = key === "Control" || key === "Alt" || key === "Shift";
+
+    if (modifier) {
+      if (heldVirtualModifiers.has(key)) {
+        sendVirtualKey("keyup", key, code);
+        button.classList.remove("pressed");
+        button.setAttribute("aria-pressed", "false");
+      } else {
+        sendVirtualKey("keydown", key, code);
+        button.classList.add("pressed");
+        button.setAttribute("aria-pressed", "true");
+      }
       return;
     }
-    sendVirtualKey("keydown",key,code);
+
+    // A tap is a complete key press. Send both make and break codes in the
+    // same trusted user-activation callback so BIOS boot prompts receive it.
+    sendVirtualKey("keydown", key, code);
+    sendVirtualKey("keyup", key, code);
     button.classList.add("pressed");
-    button.dataset.keyDown="true";
+    window.setTimeout(() => button.classList.remove("pressed"), 110);
   });
-  const release=(event:Event)=>{
-    const button=(event.target as HTMLElement).closest<HTMLButtonElement>("[data-vkey]");
-    if(!button)return;
-    const key=button.dataset.vkey??"";
-    if(button.dataset.keyDown==="true") sendVirtualKey("keyup",key,button.dataset.vcode??"");
-    delete button.dataset.keyDown;
-    if(key!=="Control"&&key!=="Alt"&&key!=="Shift") button.classList.remove("pressed");
-  };
-  panel?.addEventListener("pointerup",release);
-  panel?.addEventListener("pointercancel",release);
-  panel?.addEventListener("lostpointercapture",release);
-  toggle?.addEventListener("click",()=>{
-    if(!panel)return;
-    const opening=panel.hasAttribute("hidden");
-    panel.toggleAttribute("hidden",!opening);
-    toggle.setAttribute("aria-expanded",String(opening));
-    toggle.textContent=opening?"⌨ Hide keyboard":"⌨ Show keyboard";
+
+  toggle?.addEventListener("click", () => {
+    if (!panel) return;
+    const opening = panel.hasAttribute("hidden");
+    panel.toggleAttribute("hidden", !opening);
+    toggle.setAttribute("aria-expanded", String(opening));
+    toggle.textContent = opening ? "⌨ Hide keyboard" : "⌨ Show keyboard";
   });
 }
 let deferredInstallPrompt: (Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>}) | undefined;
