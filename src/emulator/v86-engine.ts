@@ -1,4 +1,4 @@
-import { getDisk, putDisk, type MachineRecord } from "../services/database";
+import { getDisk, getSnapshot, putDisk, putSnapshot, type MachineRecord } from "../services/database";
 
 declare global {
   interface ImportMeta {
@@ -17,6 +17,7 @@ export type V86Instance = {
   restart(): void;
   screen_go_fullscreen(): void;
   save_state(): Promise<ArrayBuffer>;
+  restore_state(state: ArrayBuffer): Promise<void>;
 };
 
 type Architecture = "x86" | "x86_64";
@@ -137,8 +138,8 @@ export class V86Engine {
     const base = ENGINE_BASE[architecture];
 
     options.onStatus("Preparing virtual machine…");
-    const [Starter, isoBuffer, savedDisk] = await Promise.all([
-      loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id),
+    const [Starter, isoBuffer, savedDisk, savedSnapshot] = await Promise.all([
+      loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id), getSnapshot(options.machine.id),
     ]);
 
     this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(512, options.machine.diskSize || 512) * 1024 * 1024);
@@ -170,7 +171,7 @@ export class V86Engine {
       fastboot: true,
       acpi: architecture === "x86_64",
       hda: { buffer: this.diskBuffer },
-      autostart: true,
+      autostart: !savedSnapshot,
       disable_speaker: true,
       disable_mouse: false,
     });
@@ -197,7 +198,20 @@ export class V86Engine {
     }).addListener;
 
     if (typeof addListener === "function") {
-      addListener.call(vm, "emulator-ready", () => options.onStatus("Running"));
+      addListener.call(vm, "emulator-ready", async () => {
+        if (savedSnapshot) {
+          try {
+            await vm.restore_state(savedSnapshot.data);
+            await vm.run();
+            options.onStatus("Resumed saved session");
+            console.log("[VM] Restored saved session from", new Date(savedSnapshot.savedAt).toLocaleString());
+          } catch (error) {
+            console.error("[VM] Could not restore saved session; starting normally.", error);
+            await vm.run();
+            options.onError("The saved session could not be restored. The VM has started normally.");
+          }
+        } else options.onStatus("Running");
+      });
       addListener.call(vm, "download-progress", () => options.onStatus("Loading emulator assets…"));
       addListener.call(vm, "emulator-started", () => options.onStatus("Booting guest…"));
       addListener.call(vm, "emulator-stopped", () => options.onStatus("Stopped"));
@@ -247,5 +261,12 @@ export class V86Engine {
   saveState(): Promise<ArrayBuffer> {
     if (!this.emulator) return Promise.reject(new Error("No running virtual machine."));
     return this.emulator.save_state();
+  }
+
+  async save(): Promise<void> {
+    if (!this.emulator || !this.machineId) throw new Error("No running virtual machine to save.");
+    const data = await this.emulator.save_state();
+    await putSnapshot({ machineId: this.machineId, data, savedAt: Date.now() });
+    if (this.diskBuffer) await putDisk({ machineId: this.machineId, data: this.diskBuffer });
   }
 }
