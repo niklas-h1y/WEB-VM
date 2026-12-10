@@ -11,6 +11,14 @@ let paused = false;
 let root: HTMLElement;
 let debugConsoleCleanup: (() => void) | undefined;
 let fullscreenChangeCleanup: (() => void) | undefined;
+let autosaveTimer: number | undefined;
+type AppSettings = { theme: "dark" | "light" | "system"; autoSave: boolean; autoSaveMinutes: number; saveOnStop: boolean };
+const SETTINGS_KEY = "web-vm-settings";
+const defaultSettings: AppSettings = { theme: "dark", autoSave: true, autoSaveMinutes: 5, saveOnStop: true };
+function readSettings(): AppSettings { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") } as AppSettings; } catch { return { ...defaultSettings }; } }
+let settings = readSettings();
+function persistSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); applyTheme(); }
+function applyTheme() { const light = settings.theme === "light" || (settings.theme === "system" && window.matchMedia?.("(prefers-color-scheme: light)").matches); document.documentElement.dataset.theme = light ? "light" : "dark"; }
 const el = (selector: string) => root.querySelector<HTMLElement>(selector);
 const memoryLabel = (mb: number) => mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`;
 const architectureLabel = (machine: MachineRecord) => machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit";
@@ -181,7 +189,7 @@ function showWorkspace(machine: MachineRecord) {
   activeMachine = machine;
   root.innerHTML = `
     <div class="workspace">
-      <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
+      <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="btn btn-ghost" data-action="save">↓ Save</button><button class="icon-btn" title="Settings" data-action="settings">⚙</button><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
       <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> ${machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit"} virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="pause" id="pause-control">Ⅱ Pause</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
       <div class="vm-stage"><div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>${keyboardMarkup()}</div>${debugConsoleMarkup()}<div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
       <div class="screen-footer"><span id="vm-status">Ready · powered off</span><span>Click inside the guest to capture keyboard input · <kbd>Ctrl</kbd> + <kbd>Alt</kbd> releases capture</span></div></section>
@@ -191,6 +199,7 @@ function showWorkspace(machine: MachineRecord) {
   bindTouchKeyboard();
   bindFullscreenControls();
   bindDebugConsole();
+  startAutosaveLoop();
   void getIso(machine.isoId ?? "").then(iso => { const node=el("#active-iso"); if(node) node.textContent=iso?.name ?? "No ISO selected"; });
 }
 function bindWorkspace() {
@@ -241,16 +250,18 @@ async function workspaceAction(action: string) {
   const currentMachine = activeMachine;
   if (!currentMachine) return;
   try {
-    if (action === "home") { engine?.stop(); engine=undefined; activeMachine=undefined; await renderDashboard(); }
+    if (action === "home") { if(engine && settings.saveOnStop) await engine.save(); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
-    if (action === "stop") { if(engine) await engine.stop(); engine=undefined; paused=false; setStatus("Stopped"); notify("Virtual machine stopped and disk saved."); }
+    if (action === "stop") { if(engine && settings.saveOnStop) await engine.save(); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); paused=false; setStatus("Stopped"); notify(settings.saveOnStop ? "Session and virtual disk saved." : "Virtual machine stopped; virtual disk saved."); }
     if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }
     if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
     if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
     if (action === "fullscreen") await toggleWorkspaceFullscreen();
+    if (action === "save") { if(!engine) throw new Error("Start the virtual machine before saving a session."); await engine.save(); notify("Session snapshot and virtual disk saved."); }
+    if (action === "settings") showSettings("workspace");
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
-      const machineId = currentMachine.id; if(engine) await engine.stop(); engine=undefined; await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
+      const machineId = currentMachine.id; if(engine && settings.saveOnStop) await engine.save(); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
     }
   } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
 }
@@ -272,7 +283,7 @@ async function renderDashboard() {
   const [isos, machines] = await Promise.all([listIsos(),getMachines()]);
   root.innerHTML = `
     <div class="app-shell"><aside class="sidebar"><div class="brand"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></div><div class="nav-caption">WORKSPACE</div><a class="nav-item active"><span>▦</span> Overview</a><a class="nav-item" href="#machines"><span>▣</span> Virtual machines <em>${machines.length}</em></a><a class="nav-item" href="#isos"><span>◉</span> ISO library <em>${isos.length}</em></a><div class="sidebar-bottom"><div class="engine-badge"><span class="live-dot"></span><div><b>Dual emulation engines</b><small>WebAssembly · x86 / x86-64</small></div></div><small class="version">WEB-VM · BROWSER EDITION</small></div></aside>
-    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span><button class="btn btn-ghost" data-action="about">About / Dev</button><button class="btn btn-ghost install-app-btn" data-action="install-app">＋ Install app</button></div></header>
+    <main class="main-content"><header class="topbar"><div class="mobile-brand">WEB<span>VM</span></div><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="local-badge">● Local storage</span><button class="btn btn-ghost" data-action="settings">⚙ Settings</button><button class="btn btn-ghost" data-action="about">About / Dev</button><button class="btn btn-ghost install-app-btn" data-action="install-app">＋ Install app</button></div></header>
     <div class="page-content"><section class="welcome"><div><div class="eyebrow">YOUR PERSONAL VIRTUAL LAB</div><h1>Virtual machines,<br><span>without the hardware.</span></h1><p>Boot compatible operating systems directly in your browser.</p></div><div class="welcome-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-chip">W</div><div class="art-caption">x86 / WASM</div></div></section>
     <section class="stats-grid"><div class="stat-card"><div class="stat-icon">▣</div><div><small>VIRTUAL MACHINES</small><strong>${machines.length}</strong><span>In your workspace</span></div></div><div class="stat-card"><div class="stat-icon">◉</div><div><small>IMPORTED ISO IMAGES</small><strong>${isos.length}</strong><span>Stored in this browser</span></div></div><div class="stat-card"><div class="stat-icon">⌁</div><div><small>EMULATION ENGINE</small><strong class="stat-text">v86</strong><span>32-bit x86 architecture</span></div></div></section>
     <section class="section-block" id="machines"><div class="section-title"><div><div class="eyebrow">YOUR ENVIRONMENT</div><h2>Virtual machines <span class="count">${machines.length}</span></h2></div><button class="btn btn-primary" data-action="create">＋ Create virtual machine</button></div>
@@ -286,6 +297,40 @@ async function renderDashboard() {
   bindDashboard();
 }
 
+
+function clearAutosaveLoop() { if (autosaveTimer !== undefined) window.clearInterval(autosaveTimer); autosaveTimer = undefined; }
+function startAutosaveLoop() {
+  clearAutosaveLoop();
+  if (!settings.autoSave || !engine) return;
+  autosaveTimer = window.setInterval(() => {
+    if (!engine || paused) return;
+    void engine.save().then(() => console.log("[VM] Automatic session and disk save completed."))
+      .catch(error => { console.error("[VM] Automatic save failed:", error); notify("Autosave failed. Check available browser storage.", true); });
+  }, Math.max(1, settings.autoSaveMinutes) * 60_000);
+}
+function showSettings(returnTo: "dashboard" | "workspace" = "dashboard") {
+  root.innerHTML = `
+    <div class="workspace settings-page">
+      <header class="topbar"><button class="brand" data-action="settings-back"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Settings</div></header>
+      <main class="about-page">
+        <div class="eyebrow">PERSONALIZE YOUR WORKSPACE</div><h1>Settings</h1><p class="about-lead">Choose how WEB-VM looks and how virtual machine sessions are saved. Settings are stored locally in this browser.</p>
+        <section class="about-card"><h2>Appearance</h2><label class="setting-row"><span><strong>Site theme</strong><small>Choose dark, light, or follow your device.</small></span><select id="setting-theme"><option value="dark" ${settings.theme==="dark"?"selected":""}>Dark</option><option value="light" ${settings.theme==="light"?"selected":""}>Light</option><option value="system" ${settings.theme==="system"?"selected":""}>System</option></select></label></section>
+        <section class="about-card"><h2>Virtual machine saving</h2>
+          <label class="setting-row"><span><strong>Automatic session saves</strong><small>Save a resumable VM snapshot and disk in the background.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
+          <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while the VM is running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
+          <label class="setting-row"><span><strong>Save when stopping</strong><small>Write a final session snapshot before powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label>
+          <p class="modal-note">Snapshots can use substantial browser storage, especially with larger RAM allocations. Keep enough free space on your device. The VM's virtual disk is saved separately.</p>
+        </section>
+        <div class="about-actions"><button class="btn btn-primary" data-action="settings-back">← Back</button><span id="settings-saved" class="settings-saved">Changes save automatically</span></div>
+      </main><div id="toast" class="toast"></div>
+    </div>`;
+  const update = () => { persistSettings(); if (activeMachine) startAutosaveLoop(); const status=el("#settings-saved"); if(status) status.textContent="Settings saved"; };
+  el("#setting-theme")?.addEventListener("change", e=>{settings.theme=(e.target as HTMLSelectElement).value as AppSettings["theme"];update();});
+  el("#setting-autosave")?.addEventListener("change", e=>{settings.autoSave=(e.target as HTMLInputElement).checked;update();});
+  el("#setting-interval")?.addEventListener("change", e=>{settings.autoSaveMinutes=Number((e.target as HTMLSelectElement).value);update();});
+  el("#setting-stop-save")?.addEventListener("change", e=>{settings.saveOnStop=(e.target as HTMLInputElement).checked;update();});
+  root.querySelectorAll<HTMLElement>('[data-action="settings-back"]').forEach(button=>button.addEventListener("click",()=>{if(returnTo==="workspace"&&activeMachine)showWorkspace(activeMachine);else void renderDashboard();}));
+}
 function showAbout() {
   root.innerHTML = `
     <div class="workspace">
@@ -341,6 +386,7 @@ function bindDashboard() {
     if(action==="close-modal") (el("#create-dialog") as HTMLDialogElement).close();
     if(action==="install-app") void installPwa().catch(error=>notify(error instanceof Error?error.message:"Could not start app installation.",true));
     if(action==="about") showAbout();
+    if(action==="settings") showSettings("dashboard");
   }));
   root.querySelectorAll<HTMLElement>("[data-open]").forEach(node=>node.addEventListener("click",()=>{const mId=node.dataset.open; void getMachines().then(ms=>{const m=ms.find(x=>x.id===mId);if(m)showWorkspace(m);});}));
   root.querySelectorAll<HTMLElement>("[data-remove]").forEach(node=>node.addEventListener("click",async()=>{if(confirm("Remove this ISO from your library? Existing machines referencing it will no longer be able to boot.")){await removeIso(node.dataset.remove!);await renderDashboard();}}));
@@ -397,6 +443,7 @@ async function handleImport(file: File) {
 export function renderApp(container: HTMLElement) {
   root = container;
   setupPwaInstall();
+  applyTheme();
   root.innerHTML = '<main class="startup-error"><h1>WEB-VM is starting…</h1><p>Loading your local workspace.</p></main>';
   void renderDashboard().catch(error => {
     const message = error instanceof Error ? error.message : String(error);
