@@ -203,3 +203,53 @@
   .virtual-key,
   .virtual-key.wide { padding: 0 1px; font-size: 8px; }
 }
+
+
+/* VM workspace fullscreen: dedicate the entire browser fullscreen surface to this guest. */
+.vm-stage{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;flex:1}
+.workspace:fullscreen,.workspace:-webkit-full-screen{
+  width:100%;height:100%;min-height:100%;overflow:hidden;background:#080e18;
+  display:flex;flex-direction:column;
+}
+.workspace:fullscreen .topbar,.workspace:-webkit-full-screen .topbar{
+  flex:0 0 48px;height:48px;min-height:48px;padding:0 18px;
+}
+.workspace:fullscreen .vm-layout,.workspace:-webkit-full-screen .vm-layout{
+  flex:1;min-height:0;height:calc(100% - 48px);display:flex;overflow:hidden;
+}
+.workspace:fullscreen .display-panel,.workspace:-webkit-full-screen .display-panel{
+  flex:1;min-height:0;padding:12px;overflow:hidden;display:flex;flex-direction:column;
+}
+.workspace:fullscreen .display-toolbar,.workspace:-webkit-full-screen .display-toolbar{flex:0 0 auto;margin-bottom:8px}
+.workspace:fullscreen .side-panel,.workspace:-webkit-full-screen .side-panel,
+.workspace:fullscreen .debug-console,.workspace:-webkit-full-screen .debug-console,
+.workspace:fullscreen .screen-footer,.workspace:-webkit-full-screen .screen-footer{display:none!important}
+.workspace:fullscreen .vm-stage,.workspace:-webkit-full-screen .vm-stage{
+  flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:10px;
+}
+.workspace:fullscreen .screen-wrap,.workspace:-webkit-full-screen .screen-wrap{
+  min-height:0;height:auto;flex:1;padding:8px;align-items:center;justify-content:center;overflow:hidden;
+}
+.workspace:fullscreen .screen,.workspace:-webkit-full-screen .screen{
+  min-height:0;height:100%;align-items:center;justify-content:center;overflow:auto;
+}
+.workspace:fullscreen .screen canvas,.workspace:-webkit-full-screen .screen canvas{max-width:100%;max-height:100%;width:auto;height:auto;margin:auto}
+.workspace:fullscreen .touch-keyboard,.workspace:-webkit-full-screen .touch-keyboard{
+  margin:0;padding:8px;min-width:0;max-width:100%;overflow:hidden;
+}
+.workspace:fullscreen .keyboard-keys,.workspace:-webkit-full-screen .keyboard-keys{padding-top:7px;overflow:auto}
+.workspace:fullscreen .key-row,.workspace:-webkit-full-screen .key-row{min-width:0;gap:4px}
+.workspace:fullscreen .virtual-key,.workspace:-webkit-full-screen .virtual-key{min-width:0;flex:1 1 0;height:clamp(30px,5vh,46px);padding:0 4px}
+.workspace:fullscreen .virtual-key.wide,.workspace:-webkit-full-screen .virtual-key.wide{flex-grow:1.35}
+@media (orientation:landscape) and (min-height:420px){
+  .workspace:fullscreen .vm-stage,.workspace:-webkit-full-screen .vm-stage{
+    grid-template-columns:minmax(0,1fr) minmax(270px,30vw);grid-template-rows:minmax(0,1fr);align-items:stretch;
+  }
+  .workspace:fullscreen .touch-keyboard,.workspace:-webkit-full-screen .touch-keyboard{align-self:center}
+  .workspace:fullscreen .keyboard-keys,.workspace:-webkit-full-screen .keyboard-keys{max-height:80vh}
+}
+@media (orientation:portrait){
+  .workspace:fullscreen .vm-stage,.workspace:-webkit-full-screen .vm-stage{
+    grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+  }
+}
