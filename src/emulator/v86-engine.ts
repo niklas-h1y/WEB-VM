@@ -130,6 +130,7 @@ export class V86Engine {
   async start(options: {
     screen: HTMLElement;
     iso: Blob;
+    isoName: string;
     machine: MachineRecord;
     onStatus: (status: string) => void;
     onError: (message: string) => void;
@@ -138,8 +139,13 @@ export class V86Engine {
     const base = ENGINE_BASE[architecture];
 
     options.onStatus("Preparing virtual machine…");
-    const [Starter, isoBuffer, savedDisk] = await Promise.all([
-      loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id),
+    // v86's AsyncFileBuffer reads the ISO in small slices on demand. Wrapping the
+    // stored Blob as a File avoids allocating an ArrayBuffer the size of the ISO.
+    const isoFile = new File([options.iso], options.isoName || "boot.iso", {
+      type: "application/octet-stream",
+    });
+    const [Starter, savedDisk] = await Promise.all([
+      loadRuntime(architecture), getDisk(options.machine.id),
     ]);
 
     this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(1, options.machine.diskSize || 64) * 1024 * 1024);
@@ -167,7 +173,7 @@ export class V86Engine {
       vga_bios: { url: architecture === "x86"
         ? `${import.meta.env.BASE_URL}runtime/bios/vgabios.bin`
         : new URL("bios/vgabios.bin", base).href },
-      cdrom: { buffer: isoBuffer },
+      cdrom: { buffer: isoFile, async: true },
       boot_order: 0x123,
       fastboot: true,
       // ACPI is needed by many newer guest operating systems, including Windows 7.
