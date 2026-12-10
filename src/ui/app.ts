@@ -12,9 +12,9 @@ let root: HTMLElement;
 let debugConsoleCleanup: (() => void) | undefined;
 let fullscreenChangeCleanup: (() => void) | undefined;
 let autosaveTimer: number | undefined;
-type AppSettings = { theme: "dark" | "light" | "system"; autoSave: boolean; autoSaveMinutes: number; saveOnStop: boolean };
+type AppSettings = { theme: "dark" | "light" | "system"; autoSave: boolean; autoSaveMinutes: number };
 const SETTINGS_KEY = "web-vm-settings";
-const defaultSettings: AppSettings = { theme: "dark", autoSave: true, autoSaveMinutes: 5, saveOnStop: true };
+const defaultSettings: AppSettings = { theme: "dark", autoSave: true, autoSaveMinutes: 5 };
 function readSettings(): AppSettings { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") } as AppSettings; } catch { return { ...defaultSettings }; } }
 let settings = readSettings();
 function persistSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); applyTheme(); }
@@ -308,9 +308,9 @@ function showWorkspaceSettings() {
   dialog.innerHTML = `
     <div class="modal-head"><div><div class="eyebrow">WEB-VM PREFERENCES</div><h2>Settings</h2></div><button type="button" class="icon-btn" data-settings-close>×</button></div>
     <section><h3>Appearance</h3><label class="setting-row"><span><strong>Site theme</strong><small>Dark, light, or follow your device.</small></span><select id="setting-theme"><option value="dark" ${settings.theme==="dark"?"selected":""}>Dark</option><option value="light" ${settings.theme==="light"?"selected":""}>Light</option><option value="system" ${settings.theme==="system"?"selected":""}>System</option></select></label></section>
-    <section><h3>Saving</h3><label class="setting-row"><span><strong>Automatic session saves</strong><small>Save the virtual disk without a large RAM snapshot.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
+    <section><h3>Saving</h3><label class="setting-row"><span><strong>Automatic virtual disk saves</strong><small>Save the virtual disk without a large RAM snapshot.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
     <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
-    <label class="setting-row"><span><strong>Save when stopping</strong><small>Save the virtual disk when powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label></section>
+    </section>
     <p class="modal-note">Only the virtual disk is saved. Large RAM snapshots are disabled to conserve browser storage.</p>
     <div class="modal-actions"><button type="button" class="btn btn-primary" data-settings-close>Done</button></div>`;
   root.querySelector(".workspace")?.append(dialog);
@@ -319,7 +319,6 @@ function showWorkspaceSettings() {
   dialog.querySelector("#setting-theme")?.addEventListener("change",e=>{settings.theme=(e.target as HTMLSelectElement).value as AppSettings["theme"];update();});
   dialog.querySelector("#setting-autosave")?.addEventListener("change",e=>{settings.autoSave=(e.target as HTMLInputElement).checked;update();});
   dialog.querySelector("#setting-interval")?.addEventListener("change",e=>{settings.autoSaveMinutes=Number((e.target as HTMLSelectElement).value);update();});
-  dialog.querySelector("#setting-stop-save")?.addEventListener("change",e=>{settings.saveOnStop=(e.target as HTMLInputElement).checked;update();});
   dialog.querySelectorAll("[data-settings-close]").forEach(button=>button.addEventListener("click",()=>dialog.close()));
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
 }
@@ -343,7 +342,6 @@ function showSettings(returnTo: "dashboard" | "workspace" = "dashboard") {
         <section class="about-card"><h2>Virtual machine saving</h2>
           <label class="setting-row"><span><strong>Automatic session saves</strong><small>Save the virtual disk in the background; no RAM snapshot is created.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
           <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while the VM is running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
-          <label class="setting-row"><span><strong>Save when stopping</strong><small>Save the virtual disk when powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label>
           <p class="modal-note">Only the virtual disk is kept. Large session snapshots are disabled to conserve browser storage.</p>
         </section>
         <div class="about-actions"><button class="btn btn-primary" data-action="settings-back">← Back</button><span id="settings-saved" class="settings-saved">Changes save automatically</span></div>
@@ -353,7 +351,6 @@ function showSettings(returnTo: "dashboard" | "workspace" = "dashboard") {
   el("#setting-theme")?.addEventListener("change", e=>{settings.theme=(e.target as HTMLSelectElement).value as AppSettings["theme"];update();});
   el("#setting-autosave")?.addEventListener("change", e=>{settings.autoSave=(e.target as HTMLInputElement).checked;update();});
   el("#setting-interval")?.addEventListener("change", e=>{settings.autoSaveMinutes=Number((e.target as HTMLSelectElement).value);update();});
-  el("#setting-stop-save")?.addEventListener("change", e=>{settings.saveOnStop=(e.target as HTMLInputElement).checked;update();});
   root.querySelectorAll<HTMLElement>('[data-action="settings-back"]').forEach(button=>button.addEventListener("click",()=>{if(returnTo==="workspace"&&activeMachine)showWorkspace(activeMachine);else void renderDashboard();}));
 }
 function showAbout() {
