@@ -10,6 +10,7 @@ let selectedIso = "";
 let paused = false;
 let root: HTMLElement;
 let debugConsoleCleanup: (() => void) | undefined;
+let fullscreenChangeCleanup: (() => void) | undefined;
 const el = (selector: string) => root.querySelector<HTMLElement>(selector);
 const memoryLabel = (mb: number) => mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`;
 const architectureLabel = (machine: MachineRecord) => machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit";
@@ -178,17 +179,59 @@ function showWorkspace(machine: MachineRecord) {
     <div class="workspace">
       <header class="topbar"><button class="brand" data-action="home"><span class="brand-mark">W</span> WEB<span class="brand-muted">VM</span></button><div class="crumb">Virtual machines <span>/</span> ${esc(machine.name)}</div><div class="top-actions"><span id="status-pill" class="status-pill">Stopped</span><button class="icon-btn" title="Fullscreen" data-action="fullscreen">${icon("expand")}</button></div></header>
       <main class="vm-layout"><section class="display-panel"><div class="display-toolbar"><div><span class="live-dot"></span><strong>${esc(machine.name)}</strong><small> ${machine.architecture === "x86_64" ? "x86-64 · 64-bit" : "x86 · 32-bit"} virtual machine</small></div><div class="toolbar-actions"><button class="btn btn-ghost" data-action="restart">${icon("refresh")} Restart</button><button class="btn btn-ghost" data-action="pause" id="pause-control">Ⅱ Pause</button><button class="btn btn-ghost" data-action="stop">${icon("stop")} Stop</button><button class="btn btn-primary" data-action="start">${icon("play")} Start</button></div></div>
-      <div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>${debugConsoleMarkup()}${keyboardMarkup()}<div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
+      <div class="vm-stage"><div class="screen-wrap"><div id="screen" class="screen"><div class="screen-placeholder"><div class="boot-symbol">W</div><h2>Your virtual machine is ready</h2><p>Start the machine to boot the selected ISO.</p><button class="btn btn-primary" data-action="start"> <span>▶</span> Start virtual machine</button></div></div></div>${keyboardMarkup()}</div>${debugConsoleMarkup()}<div id="screen-loading" class="screen-loading" hidden><div class="spinner"></div><strong>Starting virtual machine</strong><span>Loading firmware and preparing guest…</span></div></div>
       <div class="screen-footer"><span id="vm-status">Ready · powered off</span><span>Click inside the guest to capture keyboard input · <kbd>Ctrl</kbd> + <kbd>Alt</kbd> releases capture</span></div></section>
       <aside class="side-panel"><div class="side-heading">MACHINE DETAILS</div><div class="detail-card"><div class="detail-label">OPERATING SYSTEM IMAGE</div><strong id="active-iso">Loading…</strong><small>Boot device · CD/DVD</small></div><div class="detail-card"><div class="detail-label">HARDWARE</div><div class="spec-row"><span>${icon("memory")} Memory</span><b>${memoryLabel(machine.ram)}</b></div><div class="spec-row"><span>${icon("cpu")} Architecture</span><b>${architectureLabel(machine)}</b></div><div class="spec-row"><span>▣ Display</span><b>VGA</b></div><div class="spec-row"><span>▤ Virtual disk</span><b>64 MB · persistent</b></div></div><div class="notice"><strong>Compatibility note</strong><p>${machine.architecture === "x86_64" ? "64-bit mode uses the experimental v86_64 engine. Linux compatibility varies by distribution; this is not a full replacement for desktop virtualization." : "32-bit mode uses v86 and supports compatible legacy operating systems."} A 64 MB writable disk is saved locally when stopped. Guest networking is not configured.</p></div><div class="side-bottom"><button class="btn btn-danger-outline full" data-action="delete-machine">Delete virtual machine</button></div></aside></main><div id="toast" class="toast"></div>
     </div>`;
   bindWorkspace();
   bindTouchKeyboard();
+  bindFullscreenControls();
   bindDebugConsole();
   void getIso(machine.isoId ?? "").then(iso => { const node=el("#active-iso"); if(node) node.textContent=iso?.name ?? "No ISO selected"; });
 }
 function bindWorkspace() {
   root.querySelectorAll<HTMLElement>("[data-action]").forEach(node => node.addEventListener("click", () => void workspaceAction(node.dataset.action ?? "")));
+}
+function bindFullscreenControls() {
+  fullscreenChangeCleanup?.();
+  const onChange = () => {
+    const workspace = root.querySelector<HTMLElement>(".workspace");
+    const active = document.fullscreenElement === workspace;
+    const button = root.querySelector<HTMLButtonElement>('[data-action="fullscreen"]');
+    if (button) {
+      button.title = active ? "Exit fullscreen" : "Fullscreen";
+      button.setAttribute("aria-label", button.title);
+      button.textContent = active ? "⛶" : icon("expand");
+    }
+    workspace?.classList.toggle("is-fullscreen", active);
+    if (active) {
+      const panel = root.querySelector<HTMLElement>("#touch-keys");
+      const toggle = root.querySelector<HTMLButtonElement>(".keyboard-toggle");
+      panel?.removeAttribute("hidden");
+      if (toggle) {
+        toggle.textContent = "⌨ Hide keyboard";
+        toggle.setAttribute("aria-expanded", "true");
+      }
+    }
+  };
+  document.addEventListener("fullscreenchange", onChange);
+  fullscreenChangeCleanup = () => document.removeEventListener("fullscreenchange", onChange);
+}
+async function toggleWorkspaceFullscreen() {
+  const workspace = root.querySelector<HTMLElement>(".workspace");
+  if (!workspace) return;
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return;
+  }
+  const fullscreenTarget = workspace as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+  if (fullscreenTarget.requestFullscreen) {
+    await fullscreenTarget.requestFullscreen({ navigationUI: "hide" });
+  } else if (fullscreenTarget.webkitRequestFullscreen) {
+    await fullscreenTarget.webkitRequestFullscreen();
+  } else {
+    notify("Fullscreen is not supported by this browser.", true);
+  }
 }
 async function workspaceAction(action: string) {
   const currentMachine = activeMachine;
@@ -200,7 +243,7 @@ async function workspaceAction(action: string) {
     if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }
     if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
     if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
-    if (action === "fullscreen") engine?.fullscreen();
+    if (action === "fullscreen") await toggleWorkspaceFullscreen();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
       const machineId = currentMachine.id; if(engine) await engine.stop(); engine=undefined; await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
