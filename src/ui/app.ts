@@ -42,22 +42,40 @@ function notify(message: string, error = false, context = "") {
     copy.className = "toast-copy";
     copy.textContent = "Copy error";
     copy.setAttribute("aria-label", "Copy error message including OS file name");
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(report);
+    copy.addEventListener("click", async event => {
+      event.preventDefault();
+      event.stopPropagation();
+      // Try the synchronous copy command while the click's user activation
+      // is still active; this is often more reliable on mobile browsers.
+      const area = document.createElement("textarea");
+      area.value = report;
+      area.setAttribute("readonly", "");
+      area.setAttribute("aria-label", "Error details to copy");
+      area.style.position = "fixed";
+      area.style.left = "8px";
+      area.style.bottom = "8px";
+      area.style.width = "1px";
+      area.style.height = "1px";
+      area.style.opacity = "0.01";
+      document.body.append(area);
+      area.focus();
+      area.select();
+      let copied = false;
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+      area.remove();
+      if (copied) {
         copy.textContent = "Copied!";
-      } catch {
-        const area = document.createElement("textarea");
-        area.value = report;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.append(area);
-        area.select();
-        const copied = document.execCommand("copy");
-        area.remove();
-        copy.textContent = copied ? "Copied!" : "Copy failed";
+        return;
       }
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(report);
+          copy.textContent = "Copied!";
+          return;
+        }
+      } catch { /* Use manual copy fallback below. */ }
+      window.prompt("Copy this VM error (including the OS filename):", report);
+      copy.textContent = "Select text to copy";
     });
     node.append(copy);
   }
