@@ -1,4 +1,4 @@
-import { getDisk, getSnapshot, putDisk, putSnapshot, type MachineRecord } from "../services/database";
+import { getDisk, putDisk, type MachineRecord } from "../services/database";
 
 declare global {
   interface ImportMeta {
@@ -138,8 +138,8 @@ export class V86Engine {
     const base = ENGINE_BASE[architecture];
 
     options.onStatus("Preparing virtual machine…");
-    const [Starter, isoBuffer, savedDisk, savedSnapshot] = await Promise.all([
-      loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id), getSnapshot(options.machine.id),
+    const [Starter, isoBuffer, savedDisk] = await Promise.all([
+      loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id),
     ]);
 
     this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(1, options.machine.diskSize || 64) * 1024 * 1024);
@@ -171,7 +171,6 @@ export class V86Engine {
       fastboot: true,
       acpi: architecture === "x86_64",
       hda: { buffer: this.diskBuffer },
-      initial_state: savedSnapshot ? { buffer: savedSnapshot.data } : undefined,
       autostart: true,
       disable_speaker: true,
       disable_mouse: false,
@@ -200,8 +199,7 @@ export class V86Engine {
 
     if (typeof addListener === "function") {
       addListener.call(vm, "emulator-ready", () => {
-        options.onStatus(savedSnapshot ? "Resumed saved session" : "Running");
-        if (savedSnapshot) console.log("[VM] Restoring saved session from", new Date(savedSnapshot.savedAt).toLocaleString());
+        options.onStatus("Running");
       });
       addListener.call(vm, "download-progress", () => options.onStatus("Loading emulator assets…"));
       addListener.call(vm, "emulator-started", () => options.onStatus("Booting guest…"));
@@ -256,8 +254,6 @@ export class V86Engine {
 
   async save(): Promise<void> {
     if (!this.emulator || !this.machineId) throw new Error("No running virtual machine to save.");
-    const data = await this.emulator.save_state();
-    await putSnapshot({ machineId: this.machineId, data, savedAt: Date.now() });
     if (this.diskBuffer) await putDisk({ machineId: this.machineId, data: this.diskBuffer });
   }
 }
