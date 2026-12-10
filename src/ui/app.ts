@@ -250,9 +250,9 @@ async function workspaceAction(action: string) {
   const currentMachine = activeMachine;
   if (!currentMachine) return;
   try {
-    if (action === "home") { if(engine && settings.saveOnStop) await engine.save(); else if(currentMachine) await deleteSnapshot(currentMachine.id); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); activeMachine=undefined; await renderDashboard(); }
+    if (action === "home") { if(engine) { if(settings.saveOnStop) await engine.save(); else await deleteSnapshot(currentMachine.id); await engine.stop(); } engine=undefined; clearAutosaveLoop(); activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
-    if (action === "stop") { if(engine && settings.saveOnStop) await engine.save(); else await deleteSnapshot(currentMachine.id); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); paused=false; setStatus("Stopped"); notify(settings.saveOnStop ? "Session and virtual disk saved." : "Virtual machine stopped; virtual disk saved."); }
+    if (action === "stop") { if(engine) { if(settings.saveOnStop) await engine.save(); else await deleteSnapshot(currentMachine.id); await engine.stop(); } engine=undefined; clearAutosaveLoop(); paused=false; setStatus("Stopped"); notify(settings.saveOnStop ? "Session and virtual disk saved." : "Virtual machine stopped; virtual disk saved."); }
     if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }
     if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
     if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
