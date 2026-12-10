@@ -283,3 +283,14 @@
 :root[data-theme="light"] .virtual-key.wide{background:#d7e0ef}
 :root[data-theme="light"] .setting-row select{background:#fff;color:#1b2638;border-color:#cbd5e1}
 :root[data-theme="light"] .modal input,:root[data-theme="light"] .modal select{background:#fff;color:#1b2638;border-color:#cbd5e1}
+
+.settings-modal{width:min(580px,calc(100% - 24px));max-height:min(90vh,760px);overflow:auto}
+.settings-modal section{margin:14px 0}
+.settings-modal section h3{font-size:12px;color:#91a5ca;letter-spacing:.5px;margin:10px 0}
+.settings-modal .setting-row{padding:12px 0}
+.settings-modal .setting-row select{display:block;width:auto;min-width:120px;margin:0;background:#0b1320;border:1px solid #30405a;border-radius:7px;padding:9px;color:#e8edf7}
+.settings-modal .setting-row input[type=checkbox]{width:21px;height:21px;accent-color:#718cff}
+:root[data-theme="light"] .settings-modal{background:#fff;color:#1b2638;border-color:#dbe2ed}
+:root[data-theme="light"] .settings-modal .setting-row strong{color:#1b2638}
+:root[data-theme="light"] .settings-modal .setting-row small{color:#64748b}
+:root[data-theme="light"] .settings-modal .setting-row select{background:#fff;color:#1b2638;border-color:#cbd5e1}
