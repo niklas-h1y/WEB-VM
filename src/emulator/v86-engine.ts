@@ -226,10 +226,6 @@ export class V86Engine {
         index === code.length - 1 ? value | 0x80 : value));
       return true;
     }
-    if (down && key.length === 1 && vm.keyboard_send_text) {
-      vm.keyboard_send_text(key);
-      return true;
-    }
     return false;
   }
 
