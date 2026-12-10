@@ -171,7 +171,8 @@ export class V86Engine {
       fastboot: true,
       acpi: architecture === "x86_64",
       hda: { buffer: this.diskBuffer },
-      autostart: !savedSnapshot,
+      initial_state: savedSnapshot ? { buffer: savedSnapshot.data } : undefined,
+      autostart: true,
       disable_speaker: true,
       disable_mouse: false,
     });
@@ -198,19 +199,9 @@ export class V86Engine {
     }).addListener;
 
     if (typeof addListener === "function") {
-      addListener.call(vm, "emulator-ready", async () => {
-        if (savedSnapshot) {
-          try {
-            await vm.restore_state(savedSnapshot.data);
-            await vm.run();
-            options.onStatus("Resumed saved session");
-            console.log("[VM] Restored saved session from", new Date(savedSnapshot.savedAt).toLocaleString());
-          } catch (error) {
-            console.error("[VM] Could not restore saved session; starting normally.", error);
-            await vm.run();
-            options.onError("The saved session could not be restored. The VM has started normally.");
-          }
-        } else options.onStatus("Running");
+      addListener.call(vm, "emulator-ready", () => {
+        options.onStatus(savedSnapshot ? "Resumed saved session" : "Running");
+        if (savedSnapshot) console.log("[VM] Restoring saved session from", new Date(savedSnapshot.savedAt).toLocaleString());
       });
       addListener.call(vm, "download-progress", () => options.onStatus("Loading emulator assets…"));
       addListener.call(vm, "emulator-started", () => options.onStatus("Booting guest…"));
