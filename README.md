@@ -28,7 +28,7 @@ Both engines run in WebAssembly in the browser. The 64-bit engine is loaded from
 
 ## Startup and performance
 
-The emulator runtime and saved virtual disk are prepared at startup. ISO images are passed to v86 as browser File objects and read asynchronously in small slices on demand; the complete ISO is not copied into an ArrayBuffer. Fast boot is enabled to skip the BIOS boot menu. Guest RAM is limited to 256 or 512 MB in the mobile-stability profile, and VGA memory is 8 MB. ACPI is enabled for newer guest operating systems. Performance depends heavily on the host device and browser.
+The emulator runtime and saved virtual disk are prepared at startup. ISO images are passed to v86 as browser File objects and read asynchronously in small slices on demand; the complete ISO is not copied into an ArrayBuffer. Fast boot is enabled to skip the BIOS boot menu. Guest RAM is limited to 256 or 512 MB in the mobile-stability profile. Graphics preferences default to an 800×600 presentation canvas and 16 MB of VGA memory; VGA memory can be changed to 8, 16, or 32 MB, and the canvas can use native/fit sizing. The guest operating system still controls its actual video mode, so the display-size option does not force the guest resolution. ACPI is enabled for newer guest operating systems. Performance depends heavily on the host device and browser.
 
 ## Storage and compatibility
 
