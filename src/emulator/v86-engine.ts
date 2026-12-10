@@ -142,14 +142,12 @@ export class V86Engine {
     options.onStatus("Preparing virtual machine…");
     // v86's AsyncFileBuffer reads the ISO in small slices on demand. Wrapping the
     // stored Blob as a File avoids allocating an ArrayBuffer the size of the ISO.
-    const isoFile = new File([options.iso], options.isoName || "boot.iso", {
-      type: "application/octet-stream",
-    });
-    const [Starter, savedDisk] = await Promise.all([
-      loadRuntime(architecture), getDisk(options.machine.id),
-    ]);
-
-    this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(1, options.machine.diskSize || 64) * 1024 * 1024);
+    const isDiskImage = options.isoName.toLowerCase().endsWith(".img");
+    const isoFile = isDiskImage ? undefined : new File([options.iso], options.isoName || "boot.iso", { type: "application/octet-stream" });
+    const [Starter, savedDisk] = await Promise.all([loadRuntime(architecture), getDisk(options.machine.id)]);
+    // The first IMG boot seeds the writable hard disk from the imported raw image.
+    // Later starts use the saved disk buffer so guest changes persist.
+    this.diskBuffer = savedDisk?.data ?? (isDiskImage ? await options.iso.arrayBuffer() : new ArrayBuffer(Math.max(1, options.machine.diskSize || 64) * 1024 * 1024));
 
     this.machineId = options.machine.id;
 
@@ -174,8 +172,9 @@ export class V86Engine {
       vga_bios: { url: architecture === "x86"
         ? `${import.meta.env.BASE_URL}runtime/bios/vgabios.bin`
         : new URL("bios/vgabios.bin", base).href },
-      cdrom: { buffer: isoFile, async: true },
-      boot_order: 0x123,
+      ...(isoFile ? { cdrom: { buffer: isoFile, async: true } } : {}),
+      // 0x132 boots the hard disk before CD/floppy; ISO installs remain CD-first.
+      boot_order: isDiskImage ? 0x132 : 0x123,
       fastboot: true,
       // ACPI is needed by many newer guest operating systems, including Windows 7.
       acpi: true,
