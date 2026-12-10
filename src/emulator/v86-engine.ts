@@ -131,6 +131,7 @@ export class V86Engine {
     screen: HTMLElement;
     iso: Blob;
     isoName: string;
+    vgaMemoryMb: number;
     machine: MachineRecord;
     onStatus: (status: string) => void;
     onError: (message: string) => void;
@@ -165,7 +166,7 @@ export class V86Engine {
       wasm_path: wasmUrl,
       // Keep guest RAM within the mobile-safe profile. v86 expects power-of-two memory sizes.
       memory_size: options.machine.ram >= 512 ? 512 * 1024 * 1024 : 256 * 1024 * 1024,
-      vga_memory_size: 8 * 1024 * 1024,
+      vga_memory_size: Math.max(8, Math.min(32, options.vgaMemoryMb || 16)) * 1024 * 1024,
       screen_container: options.screen,
       bios: { url: architecture === "x86"
         ? `${import.meta.env.BASE_URL}runtime/bios/seabios.bin`
