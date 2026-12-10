@@ -370,7 +370,7 @@ async function startVm() {
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
   vmStage = "Loading emulator and reading ISO";
-  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => { vmStage = status; setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, vmDiagnostics(vmStage, message)); } });
+  await engine.start({ screen, iso: iso.blob, isoName: iso.name, machine, onStatus: status => { vmStage = status; setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, vmDiagnostics(vmStage, message)); } });
   startAutosaveLoop();
   const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
