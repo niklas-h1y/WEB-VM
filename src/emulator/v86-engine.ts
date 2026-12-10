@@ -142,7 +142,7 @@ export class V86Engine {
       loadRuntime(architecture), options.iso.arrayBuffer(), getDisk(options.machine.id), getSnapshot(options.machine.id),
     ]);
 
-    this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(512, options.machine.diskSize || 512) * 1024 * 1024);
+    this.diskBuffer = savedDisk?.data ?? new ArrayBuffer(Math.max(1, options.machine.diskSize || 64) * 1024 * 1024);
 
     this.machineId = options.machine.id;
 
