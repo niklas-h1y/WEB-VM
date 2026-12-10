@@ -6,6 +6,7 @@ const icon = (name: string) => ({monitor:"▣",disc:"◉",plus:"+",play:"▶",st
 const uid = () => crypto.randomUUID();
 let engine: V86Engine | undefined;
 let activeMachine: MachineRecord | undefined;
+let activeIsoFileName = "";
 let selectedIso = "";
 let paused = false;
 let root: HTMLElement;
@@ -27,10 +28,40 @@ function setStatus(status: string) {
   const node = el("#vm-status"); if (node) node.textContent = status;
   const pill = el("#status-pill"); if (pill) { pill.textContent = status; pill.className = "status-pill " + (status === "Running" ? "online" : ""); }
 }
-function notify(message: string, error = false) {
+function notify(message: string, error = false, context = "") {
   const node = el("#toast"); if (!node) return;
-  node.textContent = message; node.className = "toast show" + (error ? " error" : "");
-  window.setTimeout(() => node.classList.remove("show"), 4200);
+  node.replaceChildren();
+  node.className = "toast show" + (error ? " error" : "");
+  const text = document.createElement("span");
+  text.textContent = message;
+  node.append(text);
+  if (error) {
+    const report = [context, message].filter(Boolean).join("\\n");
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "toast-copy";
+    copy.textContent = "Copy error";
+    copy.setAttribute("aria-label", "Copy error message including OS file name");
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(report);
+        copy.textContent = "Copied!";
+      } catch {
+        const area = document.createElement("textarea");
+        area.value = report;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.append(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        copy.textContent = copied ? "Copied!" : "Copy failed";
+      }
+    });
+    node.append(copy);
+  }
+  window.setTimeout(() => node.classList.remove("show"), 8000);
 }
 
 type DebugEntry = { time: string; level: "log" | "warn" | "error"; message: string };
@@ -263,18 +294,19 @@ async function workspaceAction(action: string) {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
       const machineId = currentMachine.id; if(engine) await engine.save(); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
     }
-  } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
+  } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true, activeIsoFileName ? `OS file: ${activeIsoFileName}` : "OS file: unknown"); }
 }
 async function startVm() {
   if (!activeMachine) return;
   const machine = activeMachine;
   const iso = machine.isoId ? await getIso(machine.isoId) : undefined;
   if (!iso) throw new Error("This machine has no available ISO. Import an ISO and create a new machine.");
+  activeIsoFileName = iso.name;
   if(engine) await engine.stop(); paused=false; engine = new V86Engine();
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
-  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => { setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true); } });
+  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => { setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, `OS file: ${iso.name}`); } });
   startAutosaveLoop();
   const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
