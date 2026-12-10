@@ -258,7 +258,7 @@ async function workspaceAction(action: string) {
     if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
     if (action === "fullscreen") await toggleWorkspaceFullscreen();
     if (action === "save") { if(!engine) throw new Error("Start the virtual machine before saving a session."); await engine.save(); notify("Session snapshot and virtual disk saved."); }
-    if (action === "settings") showSettings("workspace");
+    if (action === "settings") showWorkspaceSettings();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
       const machineId = currentMachine.id; if(engine && settings.saveOnStop) await engine.save(); else await deleteSnapshot(machineId); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
@@ -299,6 +299,30 @@ async function renderDashboard() {
 }
 
 
+
+function showWorkspaceSettings() {
+  root.querySelector("#workspace-settings-dialog")?.remove();
+  const dialog = document.createElement("dialog");
+  dialog.id = "workspace-settings-dialog";
+  dialog.className = "modal settings-modal";
+  dialog.innerHTML = `
+    <div class="modal-head"><div><div class="eyebrow">WEB-VM PREFERENCES</div><h2>Settings</h2></div><button type="button" class="icon-btn" data-settings-close>×</button></div>
+    <section><h3>Appearance</h3><label class="setting-row"><span><strong>Site theme</strong><small>Dark, light, or follow your device.</small></span><select id="setting-theme"><option value="dark" ${settings.theme==="dark"?"selected":""}>Dark</option><option value="light" ${settings.theme==="light"?"selected":""}>Light</option><option value="system" ${settings.theme==="system"?"selected":""}>System</option></select></label></section>
+    <section><h3>Saving</h3><label class="setting-row"><span><strong>Automatic session saves</strong><small>Save a resumable snapshot and virtual disk.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
+    <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
+    <label class="setting-row"><span><strong>Save when stopping</strong><small>Save a final session snapshot before powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label></section>
+    <p class="modal-note">Session snapshots may use significant storage, depending on the VM's RAM. Saves remain in this browser on this device.</p>
+    <div class="modal-actions"><button type="button" class="btn btn-primary" data-settings-close>Done</button></div>`;
+  root.querySelector(".workspace")?.append(dialog);
+  dialog.showModal();
+  const update=()=>{persistSettings();startAutosaveLoop();};
+  dialog.querySelector("#setting-theme")?.addEventListener("change",e=>{settings.theme=(e.target as HTMLSelectElement).value as AppSettings["theme"];update();});
+  dialog.querySelector("#setting-autosave")?.addEventListener("change",e=>{settings.autoSave=(e.target as HTMLInputElement).checked;update();});
+  dialog.querySelector("#setting-interval")?.addEventListener("change",e=>{settings.autoSaveMinutes=Number((e.target as HTMLSelectElement).value);update();});
+  dialog.querySelector("#setting-stop-save")?.addEventListener("change",e=>{settings.saveOnStop=(e.target as HTMLInputElement).checked;update();});
+  dialog.querySelectorAll("[data-settings-close]").forEach(button=>button.addEventListener("click",()=>dialog.close()));
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+}
 function clearAutosaveLoop() { if (autosaveTimer !== undefined) window.clearInterval(autosaveTimer); autosaveTimer = undefined; }
 function startAutosaveLoop() {
   clearAutosaveLoop();
