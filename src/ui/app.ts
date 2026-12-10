@@ -7,6 +7,8 @@ const uid = () => crypto.randomUUID();
 let engine: V86Engine | undefined;
 let activeMachine: MachineRecord | undefined;
 let activeIsoFileName = "";
+let activeIsoSize = 0;
+let vmStage = "Idle";
 let selectedIso = "";
 let paused = false;
 let root: HTMLElement;
@@ -36,7 +38,17 @@ function notify(message: string, error = false, context = "") {
   text.textContent = message;
   node.append(text);
   if (error) {
-    const report = [context, message].filter(Boolean).join("\n");
+    const report = [context, "Error: " + message].filter(Boolean).join("\n");
+    if (context) {
+      const details = document.createElement("details");
+      details.className = "toast-details";
+      const summary = document.createElement("summary");
+      summary.textContent = "More diagnostic information";
+      const pre = document.createElement("pre");
+      pre.textContent = context;
+      details.append(summary, pre);
+      node.append(details);
+    }
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "toast-copy";
@@ -79,7 +91,35 @@ function notify(message: string, error = false, context = "") {
     });
     node.append(copy);
   }
-  window.setTimeout(() => node.classList.remove("show"), 8000);
+  window.setTimeout(() => node.classList.remove("show"), error ? 20000 : 8000);
+}
+
+
+function vmDiagnostics(stage: string, error?: unknown): string {
+  const machine = activeMachine;
+  const lines = [
+    "Stage: " + stage,
+    "OS file: " + (activeIsoFileName || "unknown"),
+    "ISO size: " + (activeIsoSize ? formatBytes(activeIsoSize) + " (" + activeIsoSize + " bytes)" : "unknown"),
+    "Machine: " + (machine?.name ?? "unknown"),
+    "Architecture: " + (machine?.architecture === "x86_64" ? "x86_64 (64-bit)" : "x86 (32-bit)"),
+    "Configured guest RAM: " + (machine ? memoryLabel(machine.ram) : "unknown"),
+    "Effective guest RAM: " + (machine ? (machine.ram >= 512 ? "512 MB" : "256 MB") : "unknown"),
+    "Virtual disk: " + (machine?.diskSize ? machine.diskSize + " MB" : "unknown"),
+    "Browser: " + navigator.userAgent,
+    "Platform: " + (navigator.platform || "unknown"),
+    "Online: " + navigator.onLine,
+    "Secure context: " + window.isSecureContext,
+    "Page: " + location.href,
+    "Time: " + new Date().toISOString(),
+  ];
+  if (error instanceof Error) {
+    lines.push("Error type: " + error.name);
+    if (error.stack) lines.push("Stack: " + error.stack);
+  } else if (error !== undefined) {
+    lines.push("Error detail: " + String(error));
+  }
+  return lines.join("\n");
 }
 
 type DebugEntry = { time: string; level: "log" | "warn" | "error"; message: string };
@@ -312,19 +352,25 @@ async function workspaceAction(action: string) {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
       const machineId = currentMachine.id; if(engine) await engine.save(); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
     }
-  } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true, activeIsoFileName ? `OS file: ${activeIsoFileName}` : "OS file: unknown"); }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Something went wrong.";
+    notify(message, true, vmDiagnostics(vmStage, e));
+  }
 }
 async function startVm() {
   if (!activeMachine) return;
   const machine = activeMachine;
+  vmStage = "Reading machine and ISO from browser storage";
   const iso = machine.isoId ? await getIso(machine.isoId) : undefined;
   if (!iso) throw new Error("This machine has no available ISO. Import an ISO and create a new machine.");
   activeIsoFileName = iso.name;
+  activeIsoSize = iso.size;
   if(engine) await engine.stop(); paused=false; engine = new V86Engine();
   const screen = el("#screen"); if (!screen) throw new Error("Display surface not found.");
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
-  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => { setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, `OS file: ${iso.name}`); } });
+  vmStage = "Loading emulator and reading ISO";
+  await engine.start({ screen, iso: iso.blob, machine, onStatus: status => { vmStage = status; setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, vmDiagnostics(vmStage, message)); } });
   startAutosaveLoop();
   const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
