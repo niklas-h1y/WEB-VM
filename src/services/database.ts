@@ -1,5 +1,5 @@
 const DB_NAME="web-vm", DB_VERSION=3;
-export type IsoRecord={id:string;name:string;size:number;addedAt:number;blob:Blob};
+export type IsoRecord={id:string;name:string;size:number;addedAt:number;blob:Blob;mediaType?:"iso"|"img"};
 export type MachineRecord={id:string;name:string;isoId:string|null;ram:number;architecture?:"x86"|"x86_64";createdAt:number;lastUsed:number;diskSize:number};
 export type DiskRecord={machineId:string;data:ArrayBuffer};
 let connection:Promise<IDBDatabase>|undefined;
