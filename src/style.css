@@ -309,3 +309,8 @@
 .toast-details summary{cursor:pointer;color:#f0b8c8;font-weight:600;user-select:none}
 .toast-details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:34vh;overflow:auto;margin:8px 0 2px;color:#e8cbd4;font:9px/1.45 'DM Mono',monospace}
 .toast-copy{margin-left:auto}
+
+
+/* Optional fixed 800×600 presentation canvas; guest-selected video modes remain guest-controlled. */
+#screen[data-display-resolution="800x600"] canvas { width: 800px; height: 600px; max-width: 100%; max-height: 100%; object-fit: contain; image-rendering: pixelated; }
+#screen[data-display-resolution="native"] canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; }
