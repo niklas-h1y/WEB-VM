@@ -28,13 +28,13 @@ Both engines run in WebAssembly in the browser. The 64-bit engine is loaded from
 
 ## Startup and performance
 
-Startup resources (the emulator runtime, ISO buffer, and saved virtual disk) are prepared concurrently. Fast boot is enabled to skip the BIOS boot menu. The ISO is still read into browser memory because the current local-ISO integration passes it to the emulator as an in-memory buffer; very large images can exceed available browser memory. Performance depends heavily on the host device and browser.
+Startup resources (the emulator runtime, ISO buffer, and saved virtual disk) are prepared concurrently. Fast boot is enabled to skip the BIOS boot menu. Guest RAM is limited to 256 or 512 MB in the mobile-stability profile, and VGA memory is 8 MB. ACPI is enabled for newer guest operating systems. Performance depends heavily on the host device and browser.
 
 ## Storage and compatibility
 
-ISO files and virtual disks are stored locally in IndexedDB and are not uploaded to a server. Each VM currently has a fixed 64 MB writable disk, saved when the VM is stopped. Guest networking, configurable CPU count, and save/restore snapshots are not yet implemented.
+ISO files and virtual disks are stored locally in IndexedDB and are not uploaded to a server. Virtual disk size is configurable when creating a VM. Important limitation: the current v86 integration still loads the complete writable disk into an ArrayBuffer while the VM runs. OPFS-backed, on-demand writable disk I/O is not implemented yet; large disks can therefore consume substantial RAM and may crash mobile browsers. Guest networking, configurable CPU count, and save/restore snapshots are not yet implemented.
 
-Old machines created before the architecture selector continue to use 32-bit x86 by default. Memory is configured in MB; 64-bit guests should generally be given at least 1 GB RAM, subject to browser/device limits.
+Old machines created before the architecture selector continue to use 32-bit x86 by default. Guest RAM is limited to 256 or 512 MB by the mobile-stability profile. This is suitable for lightweight legacy guests but is below Windows 7’s published 1 GB minimum for 32-bit installations; Windows 7 cannot be promised to install or run reliably until a higher-memory profile and disk I/O improvements are available. The experimental 64-bit engine may also require more RAM than this profile allows.
 
 ## Project structure
 
