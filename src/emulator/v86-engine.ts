@@ -206,10 +206,18 @@ export class V86Engine {
     options.onStatus("Booting guest…");
   }
 
+  sendText(text: string): boolean {
+    const vm = this.emulator as unknown as {
+      keyboard_send_text?: (value: string) => void;
+    } | undefined;
+    if (!vm?.keyboard_send_text) return false;
+    vm.keyboard_send_text(text);
+    return true;
+  }
+
   sendKey(key: string, down: boolean): boolean {
     const vm = this.emulator as unknown as {
       keyboard_send_scancodes?: (codes: number[]) => void;
-      keyboard_send_text?: (text: string) => void;
     } | undefined;
     if (!vm) return false;
     const code = SET1_SCANCODES[key];
