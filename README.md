@@ -32,18 +32,18 @@ The emulator runtime and saved virtual disk are prepared at startup. ISO images 
 
 ## Storage and compatibility
 
-ISO files and virtual disks are stored locally in IndexedDB and are not uploaded to a server. ISO import stores the selected browser File directly without first reading the entire image into memory. The CD-ROM uses v86's asynchronous File-backed reader, so large ISOs (including multi-gigabyte images) are fetched from browser storage in small slices as the guest requests them. The browser's available IndexedDB quota and device storage still limit how large an ISO can be imported. Virtual disk size is configurable when creating a VM. Important limitation: the current v86 integration still loads the complete writable virtual hard disk into an ArrayBuffer while the VM runs. The large-ISO change applies to read-only CD-ROM media, not the writable hard disk. OPFS-backed, on-demand writable disk I/O is not implemented yet; large disks can therefore consume substantial RAM and may crash mobile browsers. Guest networking, configurable CPU count, and save/restore snapshots are not yet implemented.
+ISO files, imported IMG images, and virtual disks are stored locally in IndexedDB and are not uploaded to a server. ISO import stores the selected browser File directly without first reading the entire image into memory. The CD-ROM uses v86's asynchronous File-backed reader, so large ISOs (including multi-gigabyte images) are fetched from browser storage in small slices as the guest requests them. The browser's available IndexedDB quota and device storage still limit how large an ISO can be imported. Virtual disk size is configurable when creating a VM. Important limitation: the current v86 integration still loads the complete writable virtual hard disk into an ArrayBuffer while the VM runs. The large-ISO change applies to read-only CD-ROM media, not the writable hard disk. OPFS-backed, on-demand writable disk I/O is not implemented yet; large disks can therefore consume substantial RAM and may crash mobile browsers. Guest networking, configurable CPU count, and save/restore snapshots are not yet implemented.
 
 Old machines created before the architecture selector continue to use 32-bit x86 by default. Guest RAM is limited to 256 or 512 MB by the mobile-stability profile. This is suitable for lightweight legacy guests but is below Windows 7’s published 1 GB minimum for 32-bit installations; Windows 7 cannot be promised to install or run reliably until a higher-memory profile and disk I/O improvements are available. The experimental 64-bit engine may also require more RAM than this profile allows.
 
 ## Project structure
 
 - `src/services/database.ts`: IndexedDB persistence for machines, ISO metadata, and disk data.
-- `src/services/iso-manager.ts`: ISO import, validation, progress, and removal.
+- `src/services/iso-manager.ts`: ISO/IMG import, validation, progress, and removal.
 - `src/emulator/v86-engine.ts`: runtime selection and emulator lifecycle adapter.
 - `src/ui/app.ts`: dashboard, machine workspace, and UI event wiring.
 - `src/style.css`: responsive dark interface.
 
 ## Privacy
 
-ISO files and virtual disks stay in the current browser profile. Clearing site data removes them. Emulator runtimes and firmware are fetched from upstream distributions at runtime.
+ISO files, imported IMG images, and virtual disks stay in the current browser profile. Clearing site data removes them. Emulator runtimes and firmware are fetched from upstream distributions at runtime.
