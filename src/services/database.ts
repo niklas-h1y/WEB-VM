@@ -12,7 +12,7 @@ export const putIso=(v:IsoRecord)=>request<IDBValidKey>("isos","readwrite",s=>s.
 export const deleteIso=(id:string)=>request<undefined>("isos","readwrite",s=>s.delete(id));
 export const getMachines=()=>request<MachineRecord[]>("machines","readonly",s=>s.getAll());
 export const putMachine=(v:MachineRecord)=>request<IDBValidKey>("machines","readwrite",s=>s.put(v));
-export const deleteMachine=async(id:string)=>{const d=await db();await new Promise<void>((resolve,reject)=>{const tx=d.transaction(["machines","disks"],"readwrite");tx.objectStore("machines").delete(id);tx.objectStore("disks").delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});};
+export const deleteMachine=async(id:string)=>{const d=await db();await new Promise<void>((resolve,reject)=>{const tx=d.transaction(["machines","disks","snapshots"],"readwrite");tx.objectStore("machines").delete(id);tx.objectStore("disks").delete(id);tx.objectStore("snapshots").delete(id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});};
 export const getDisk=(id:string)=>request<DiskRecord|undefined>("disks","readonly",s=>s.get(id));
 export const putDisk=(v:DiskRecord)=>request<IDBValidKey>("disks","readwrite",s=>s.put(v));
 export const getSnapshot=(id:string)=>request<SnapshotRecord|undefined>("snapshots","readonly",s=>s.get(id));
