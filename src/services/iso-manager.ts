@@ -4,15 +4,10 @@ export async function importIso(file:File,progress:(n:number)=>void):Promise<Iso
   if(!file.name.toLowerCase().endsWith(".iso"))throw new Error("Choose a file with the .iso extension.");
   if(!file.size)throw new Error("This ISO file is empty.");
   progress(5);
-  // Materialize the selected file while its browser file handle is still valid.
-  // Persist a fresh Blob rather than a slice that may retain a stale file-backed reference
-  // on some mobile browsers after the picker has closed.
-  let bytes:ArrayBuffer;
-  try{bytes=await file.arrayBuffer();}
-  catch(e){throw new Error("Could not read the selected ISO. Reopen the file picker and choose the ISO again.");}
-  progress(65);
-  const storedBlob=new Blob([bytes],{type:"application/octet-stream"});
-  const record:IsoRecord={id:crypto.randomUUID(),name:file.name,size:file.size,addedAt:Date.now(),blob:storedBlob};
+  // Store the browser-managed File/Blob directly. Do not call arrayBuffer():
+  // large images (4 GB+) must not be copied into JavaScript memory during import.
+  progress(35);
+  const record:IsoRecord={id:crypto.randomUUID(),name:file.name,size:file.size,addedAt:Date.now(),blob:file};
   try{await putIso(record);}
   catch(e){if((e as DOMException).name==="QuotaExceededError")throw new Error("Browser storage quota exceeded. Free up site storage or use a browser with more available storage.");throw e;}
   progress(100);
