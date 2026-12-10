@@ -157,8 +157,9 @@ export class V86Engine {
     console.log("[VM] Starting", architecture, "engine; WASM:", wasmUrl);
     const vm = new Starter({
       wasm_path: wasmUrl,
-      memory_size: options.machine.ram * 1024 * 1024,
-      vga_memory_size: architecture === "x86_64" ? 16 * 1024 * 1024 : 8 * 1024 * 1024,
+      // Keep guest RAM within the mobile-safe profile. v86 expects power-of-two memory sizes.
+      memory_size: options.machine.ram >= 512 ? 512 * 1024 * 1024 : 256 * 1024 * 1024,
+      vga_memory_size: 8 * 1024 * 1024,
       screen_container: options.screen,
       bios: { url: architecture === "x86"
         ? `${import.meta.env.BASE_URL}runtime/bios/seabios.bin`
@@ -169,7 +170,8 @@ export class V86Engine {
       cdrom: { buffer: isoBuffer },
       boot_order: 0x123,
       fastboot: true,
-      acpi: architecture === "x86_64",
+      // ACPI is needed by many newer guest operating systems, including Windows 7.
+      acpi: true,
       hda: { buffer: this.diskBuffer },
       autostart: true,
       disable_speaker: true,
