@@ -253,3 +253,33 @@
     grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
   }
 }
+
+
+/* Workspace settings and theme */
+.setting-row{display:flex!important;align-items:center;justify-content:space-between;gap:18px;padding:13px 0;margin:0!important;border-bottom:1px solid #263246}
+.setting-row:last-of-type{border-bottom:0}
+.setting-row>span{display:flex;flex-direction:column;gap:5px;min-width:0}
+.setting-row strong{font-size:12px;color:#e8edf7}
+.setting-row small{font-size:10px;line-height:1.45;color:#8795ac}
+.setting-row select{width:auto;min-width:130px;margin:0;background:#0b1320;border:1px solid #30405a;border-radius:7px;padding:9px 11px;color:#e8edf7}
+.setting-row input[type=checkbox]{width:21px;height:21px;min-width:21px;accent-color:#718cff}
+.settings-saved{align-self:center;color:#7fcea9;font-size:10px}
+@media(max-width:520px){.setting-row{align-items:flex-start;gap:10px}.setting-row select{min-width:112px;max-width:45%}.settings-page .about-actions{display:flex;align-items:center;justify-content:space-between}}
+:root[data-theme="light"]{color-scheme:light;background:#f2f5fb;color:#1b2638}
+:root[data-theme="light"] body{background:#f2f5fb;color:#1b2638}
+:root[data-theme="light"] .app-shell,:root[data-theme="light"] .workspace{background:#f2f5fb;color:#1b2638}
+:root[data-theme="light"] .topbar,:root[data-theme="light"] .sidebar,:root[data-theme="light"] .side-panel{background:#fff;color:#1b2638;border-color:#dbe2ed}
+:root[data-theme="light"] .page-content{color:#1b2638}
+:root[data-theme="light"] .welcome,:root[data-theme="light"] .stat-card,:root[data-theme="light"] .machine-card,:root[data-theme="light"] .section-block,:root[data-theme="light"] .about-card,:root[data-theme="light"] .detail-card{background:#fff;color:#1b2638;border-color:#dbe2ed}
+:root[data-theme="light"] .welcome h1,:root[data-theme="light"] .section-title h2,:root[data-theme="light"] .machine-card h3,:root[data-theme="light"] .about-page h1,:root[data-theme="light"] .about-card h2,:root[data-theme="light"] .setting-row strong{color:#1b2638}
+:root[data-theme="light"] .welcome p,:root[data-theme="light"] .stat-card span,:root[data-theme="light"] .machine-card p,:root[data-theme="light"] .about-lead,:root[data-theme="light"] .about-card p,:root[data-theme="light"] .setting-row small{color:#64748b}
+:root[data-theme="light"] .upload-zone,:root[data-theme="light"] .iso-row,:root[data-theme="light"] .modal,:root[data-theme="light"] .command-row,:root[data-theme="light"] .about-card pre{background:#f8faff;color:#1b2638;border-color:#dbe2ed}
+:root[data-theme="light"] .btn-ghost,:root[data-theme="light"] .icon-btn{background:#f2f5fb;color:#334155;border-color:#d4dce8}
+:root[data-theme="light"] .screen-wrap,:root[data-theme="light"] .screen{background:#05080e;color:#e6ebf5}
+:root[data-theme="light"] .touch-keyboard,:root[data-theme="light"] .debug-console{background:#f8faff;border-color:#dbe2ed}
+:root[data-theme="light"] .keyboard-head strong,:root[data-theme="light"] .debug-console-head strong{color:#334155}
+:root[data-theme="light"] .debug-console-head{background:#eef2f8;border-color:#dbe2ed}
+:root[data-theme="light"] .virtual-key{background:#e5eaf3;color:#1e293b;border-color:#cbd5e1}
+:root[data-theme="light"] .virtual-key.wide{background:#d7e0ef}
+:root[data-theme="light"] .setting-row select{background:#fff;color:#1b2638;border-color:#cbd5e1}
+:root[data-theme="light"] .modal input,:root[data-theme="light"] .modal select{background:#fff;color:#1b2638;border-color:#cbd5e1}
