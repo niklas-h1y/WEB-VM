@@ -15,10 +15,10 @@ let root: HTMLElement;
 let debugConsoleCleanup: (() => void) | undefined;
 let fullscreenChangeCleanup: (() => void) | undefined;
 let autosaveTimer: number | undefined;
-type AppSettings = { theme: "dark" | "light" | "system"; autoSave: boolean; autoSaveMinutes: number };
+type AppSettings = { theme: "dark" | "light" | "system"; autoSave: boolean; autoSaveMinutes: number; vramMb: 8 | 16 | 32; displayResolution: "native" | "800x600" };
 const SETTINGS_KEY = "web-vm-settings";
-const defaultSettings: AppSettings = { theme: "dark", autoSave: true, autoSaveMinutes: 5 };
-function readSettings(): AppSettings { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") } as AppSettings; } catch { return { ...defaultSettings }; } }
+const defaultSettings: AppSettings = { theme: "dark", autoSave: true, autoSaveMinutes: 5, vramMb: 16, displayResolution: "800x600" };
+function readSettings(): AppSettings { try { const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<AppSettings>; return { ...defaultSettings, ...saved, vramMb: ([8,16,32].includes(Number(saved.vramMb)) ? Number(saved.vramMb) : defaultSettings.vramMb) as AppSettings["vramMb"], displayResolution: saved.displayResolution === "native" ? "native" : "800x600" }; } catch { return { ...defaultSettings }; } }
 let settings = readSettings();
 function persistSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); applyTheme(); }
 function applyTheme() { const light = settings.theme === "light" || (settings.theme === "system" && window.matchMedia?.("(prefers-color-scheme: light)").matches); document.documentElement.dataset.theme = light ? "light" : "dark"; }
@@ -370,7 +370,8 @@ async function startVm() {
   screen.innerHTML = '<div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas>';
   setStatus("Loading");
   vmStage = "Loading emulator and reading ISO";
-  await engine.start({ screen, iso: iso.blob, isoName: iso.name, machine, onStatus: status => { vmStage = status; setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, vmDiagnostics(vmStage, message)); } });
+  screen.dataset.displayResolution = settings.displayResolution;
+  await engine.start({ screen, iso: iso.blob, isoName: iso.name, vgaMemoryMb: settings.vramMb, machine, onStatus: status => { vmStage = status; setStatus(status); console.log("[VM]", status); }, onError: message => { console.error("[VM]", message); notify(message, true, vmDiagnostics(vmStage, message)); } });
   startAutosaveLoop();
   const pauseButton=el("#pause-control"); if(pauseButton){pauseButton.dataset.action="pause";pauseButton.textContent="Ⅱ Pause";}
   await putMachine({...machine,lastUsed:Date.now()});
@@ -407,7 +408,9 @@ function showWorkspaceSettings() {
     <section><h3>Saving</h3><label class="setting-row"><span><strong>Automatic virtual disk saves</strong><small>Save the virtual disk without a large RAM snapshot.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
     <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
     </section>
-    <p class="modal-note">Only the virtual disk is saved. Large RAM snapshots are disabled to conserve browser storage.</p>
+    <section><h3>Graphics</h3><label class="setting-row"><span><strong>Display size</strong><small>Sets the canvas display area; the guest OS can still choose its own video mode.</small></span><select id="setting-display-resolution"><option value="800x600" ${settings.displayResolution==="800x600"?"selected":""}>800 × 600</option><option value="native" ${settings.displayResolution==="native"?"selected":""}>Native / fit</option></select></label>
+    <label class="setting-row"><span><strong>VGA memory</strong><small>More video memory can help guests using larger display modes.</small></span><select id="setting-vram"><option value="8" ${settings.vramMb===8?"selected":""}>8 MB</option><option value="16" ${settings.vramMb===16?"selected":""}>16 MB</option><option value="32" ${settings.vramMb===32?"selected":""}>32 MB</option></select></label></section>
+    <p class="modal-note">Graphics changes apply after restarting the VM. Only the virtual disk is saved; large RAM snapshots are disabled.</p>
     <div class="modal-actions"><button type="button" class="btn btn-primary" data-settings-close>Done</button></div>`;
   root.querySelector(".workspace")?.append(dialog);
   dialog.showModal();
@@ -415,6 +418,8 @@ function showWorkspaceSettings() {
   dialog.querySelector("#setting-theme")?.addEventListener("change",e=>{settings.theme=(e.target as HTMLSelectElement).value as AppSettings["theme"];update();});
   dialog.querySelector("#setting-autosave")?.addEventListener("change",e=>{settings.autoSave=(e.target as HTMLInputElement).checked;update();});
   dialog.querySelector("#setting-interval")?.addEventListener("change",e=>{settings.autoSaveMinutes=Number((e.target as HTMLSelectElement).value);update();});
+  dialog.querySelector("#setting-vram")?.addEventListener("change",e=>{settings.vramMb=Number((e.target as HTMLSelectElement).value) as AppSettings["vramMb"];update();});
+  dialog.querySelector("#setting-display-resolution")?.addEventListener("change",e=>{settings.displayResolution=(e.target as HTMLSelectElement).value as AppSettings["displayResolution"];update();});
   dialog.querySelectorAll("[data-settings-close]").forEach(button=>button.addEventListener("click",()=>dialog.close()));
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
 }
@@ -440,6 +445,10 @@ function showSettings(returnTo: "dashboard" | "workspace" = "dashboard") {
           <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while the VM is running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
           <p class="modal-note">Only the virtual disk is kept. Large session snapshots are disabled to conserve browser storage.</p>
         </section>
+        <section class="about-card"><h2>Graphics</h2>
+          <label class="setting-row"><span><strong>Display size</strong><small>Sets the canvas display area; the guest OS can still choose its own video mode.</small></span><select id="setting-display-resolution"><option value="800x600" ${settings.displayResolution==="800x600"?"selected":""}>800 × 600</option><option value="native" ${settings.displayResolution==="native"?"selected":""}>Native / fit</option></select></label>
+          <label class="setting-row"><span><strong>VGA memory</strong><small>More video memory can help guests using larger display modes.</small></span><select id="setting-vram"><option value="8" ${settings.vramMb===8?"selected":""}>8 MB</option><option value="16" ${settings.vramMb===16?"selected":""}>16 MB</option><option value="32" ${settings.vramMb===32?"selected":""}>32 MB</option></select></label>
+        </section>
         <div class="about-actions"><button class="btn btn-primary" data-action="settings-back">← Back</button><span id="settings-saved" class="settings-saved">Changes save automatically</span></div>
       </main><div id="toast" class="toast"></div>
     </div>`;
@@ -447,6 +456,8 @@ function showSettings(returnTo: "dashboard" | "workspace" = "dashboard") {
   el("#setting-theme")?.addEventListener("change", e=>{settings.theme=(e.target as HTMLSelectElement).value as AppSettings["theme"];update();});
   el("#setting-autosave")?.addEventListener("change", e=>{settings.autoSave=(e.target as HTMLInputElement).checked;update();});
   el("#setting-interval")?.addEventListener("change", e=>{settings.autoSaveMinutes=Number((e.target as HTMLSelectElement).value);update();});
+  el("#setting-vram")?.addEventListener("change", e=>{settings.vramMb=Number((e.target as HTMLSelectElement).value) as AppSettings["vramMb"];update();});
+  el("#setting-display-resolution")?.addEventListener("change", e=>{settings.displayResolution=(e.target as HTMLSelectElement).value as AppSettings["displayResolution"];update();});
   root.querySelectorAll<HTMLElement>('[data-action="settings-back"]').forEach(button=>button.addEventListener("click",()=>{if(returnTo==="workspace"&&activeMachine)showWorkspace(activeMachine);else void renderDashboard();}));
 }
 function showAbout() {
