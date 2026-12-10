@@ -294,3 +294,10 @@
 :root[data-theme="light"] .settings-modal .setting-row strong{color:#1b2638}
 :root[data-theme="light"] .settings-modal .setting-row small{color:#64748b}
 :root[data-theme="light"] .settings-modal .setting-row select{background:#fff;color:#1b2638;border-color:#cbd5e1}
+
+
+/* Error toast copy action */
+.toast.show{pointer-events:auto;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.toast>span{min-width:0;overflow-wrap:anywhere}
+.toast-copy{flex:0 0 auto;border:1px solid #8a5367;border-radius:6px;padding:7px 9px;background:#512b3b;color:#fff;font:inherit;font-size:10px;cursor:pointer;touch-action:manipulation}
+.toast-copy:active{transform:translateY(1px)}
