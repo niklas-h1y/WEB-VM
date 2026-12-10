@@ -301,3 +301,11 @@
 .toast>span{min-width:0;overflow-wrap:anywhere}
 .toast-copy{flex:0 0 auto;border:1px solid #8a5367;border-radius:6px;padding:7px 9px;background:#512b3b;color:#fff;font:inherit;font-size:10px;cursor:pointer;touch-action:manipulation}
 .toast-copy:active{transform:translateY(1px)}
+
+/* Expandable technical details in VM error notifications */
+.toast.error{max-height:min(65vh,560px);overflow-y:auto;flex-wrap:wrap;align-items:flex-start}
+.toast.error>span{flex:1 1 100%;font-size:12px;line-height:1.45}
+.toast-details{flex:1 1 100%;min-width:0;border-top:1px solid #744056;padding-top:8px;font-size:10px}
+.toast-details summary{cursor:pointer;color:#f0b8c8;font-weight:600;user-select:none}
+.toast-details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:34vh;overflow:auto;margin:8px 0 2px;color:#e8cbd4;font:9px/1.45 'DM Mono',monospace}
+.toast-copy{margin-left:auto}
