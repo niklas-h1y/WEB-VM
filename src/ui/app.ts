@@ -1,5 +1,5 @@
 import { V86Engine } from "../emulator/v86-engine";
-import { deleteMachine, deleteSnapshot, getIso, getMachines, putMachine, type MachineRecord } from "../services/database";
+import { deleteMachine, getIso, getMachines, putMachine, type MachineRecord } from "../services/database";
 import { formatBytes, importIso, listIsos, removeIso } from "../services/iso-manager";
 
 const icon = (name: string) => ({monitor:"▣",disc:"◉",plus:"+",play:"▶",stop:"■",refresh:"↻",expand:"⛶",trash:"⌫",cpu:"⌁",memory:"▤",folder:"▱"}[name] ?? "•");
@@ -250,18 +250,18 @@ async function workspaceAction(action: string) {
   const currentMachine = activeMachine;
   if (!currentMachine) return;
   try {
-    if (action === "home") { if(engine) { if(settings.saveOnStop) await engine.save(); else await deleteSnapshot(currentMachine.id); await engine.stop(); } engine=undefined; clearAutosaveLoop(); activeMachine=undefined; await renderDashboard(); }
+    if (action === "home") { if(engine) { await engine.save(); await engine.stop(); } engine=undefined; clearAutosaveLoop(); activeMachine=undefined; await renderDashboard(); }
     if (action === "start") await startVm();
-    if (action === "stop") { if(engine) { if(settings.saveOnStop) await engine.save(); else await deleteSnapshot(currentMachine.id); await engine.stop(); } engine=undefined; clearAutosaveLoop(); paused=false; setStatus("Stopped"); notify(settings.saveOnStop ? "Session and virtual disk saved." : "Virtual machine stopped; virtual disk saved."); }
+    if (action === "stop") { if(engine) { await engine.save(); await engine.stop(); } engine=undefined; clearAutosaveLoop(); paused=false; setStatus("Stopped"); notify("Virtual disk saved in this browser."); }
     if (action === "pause") { if(engine) await engine.pause(); paused=true; setStatus("Paused"); const b=el("#pause-control"); if(b){b.dataset.action="resume";b.textContent="▶ Resume";} }
     if (action === "resume") { if(engine) await engine.resume(); paused=false; setStatus("Running"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} }
     if (action === "restart") { if (engine) { engine.restart(); paused=false; setStatus("Restarting"); const b=el("#pause-control"); if(b){b.dataset.action="pause";b.textContent="Ⅱ Pause";} } else await startVm(); }
     if (action === "fullscreen") await toggleWorkspaceFullscreen();
-    if (action === "save") { if(!engine) throw new Error("Start the virtual machine before saving a session."); await engine.save(); notify("Session snapshot and virtual disk saved."); }
+    if (action === "save") { if(!engine) throw new Error("Start the virtual machine before saving the virtual disk."); await engine.save(); notify("Virtual disk saved in this browser."); }
     if (action === "settings") showWorkspaceSettings();
     if (action === "delete-machine") {
       if (!confirm("Delete this virtual machine? This cannot be undone.")) return;
-      const machineId = currentMachine.id; if(engine && settings.saveOnStop) await engine.save(); else await deleteSnapshot(machineId); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
+      const machineId = currentMachine.id; if(engine) await engine.save(); if(engine) await engine.stop(); engine=undefined; clearAutosaveLoop(); await deleteMachine(machineId); activeMachine=undefined; await renderDashboard();
     }
   } catch (e) { notify(e instanceof Error ? e.message : "Something went wrong.", true); }
 }
@@ -308,10 +308,10 @@ function showWorkspaceSettings() {
   dialog.innerHTML = `
     <div class="modal-head"><div><div class="eyebrow">WEB-VM PREFERENCES</div><h2>Settings</h2></div><button type="button" class="icon-btn" data-settings-close>×</button></div>
     <section><h3>Appearance</h3><label class="setting-row"><span><strong>Site theme</strong><small>Dark, light, or follow your device.</small></span><select id="setting-theme"><option value="dark" ${settings.theme==="dark"?"selected":""}>Dark</option><option value="light" ${settings.theme==="light"?"selected":""}>Light</option><option value="system" ${settings.theme==="system"?"selected":""}>System</option></select></label></section>
-    <section><h3>Saving</h3><label class="setting-row"><span><strong>Automatic session saves</strong><small>Save a resumable snapshot and virtual disk.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
+    <section><h3>Saving</h3><label class="setting-row"><span><strong>Automatic session saves</strong><small>Save the virtual disk without a large RAM snapshot.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
     <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
-    <label class="setting-row"><span><strong>Save when stopping</strong><small>Save a final session snapshot before powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label></section>
-    <p class="modal-note">Session snapshots may use significant storage, depending on the VM's RAM. Saves remain in this browser on this device.</p>
+    <label class="setting-row"><span><strong>Save when stopping</strong><small>Save the virtual disk when powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label></section>
+    <p class="modal-note">Only the virtual disk is saved. Large RAM snapshots are disabled to conserve browser storage.</p>
     <div class="modal-actions"><button type="button" class="btn btn-primary" data-settings-close>Done</button></div>`;
   root.querySelector(".workspace")?.append(dialog);
   dialog.showModal();
@@ -329,7 +329,7 @@ function startAutosaveLoop() {
   if (!settings.autoSave || !engine) return;
   autosaveTimer = window.setInterval(() => {
     if (!engine || paused) return;
-    void engine.save().then(() => console.log("[VM] Automatic session and disk save completed."))
+    void engine.save().then(() => console.log("[VM] Automatic virtual disk save completed."))
       .catch(error => { console.error("[VM] Automatic save failed:", error); notify("Autosave failed. Check available browser storage.", true); });
   }, Math.max(1, settings.autoSaveMinutes) * 60_000);
 }
@@ -341,10 +341,10 @@ function showSettings(returnTo: "dashboard" | "workspace" = "dashboard") {
         <div class="eyebrow">PERSONALIZE YOUR WORKSPACE</div><h1>Settings</h1><p class="about-lead">Choose how WEB-VM looks and how virtual machine sessions are saved. Settings are stored locally in this browser.</p>
         <section class="about-card"><h2>Appearance</h2><label class="setting-row"><span><strong>Site theme</strong><small>Choose dark, light, or follow your device.</small></span><select id="setting-theme"><option value="dark" ${settings.theme==="dark"?"selected":""}>Dark</option><option value="light" ${settings.theme==="light"?"selected":""}>Light</option><option value="system" ${settings.theme==="system"?"selected":""}>System</option></select></label></section>
         <section class="about-card"><h2>Virtual machine saving</h2>
-          <label class="setting-row"><span><strong>Automatic session saves</strong><small>Save a resumable VM snapshot and disk in the background.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
+          <label class="setting-row"><span><strong>Automatic session saves</strong><small>Save the virtual disk in the background; no RAM snapshot is created.</small></span><input id="setting-autosave" type="checkbox" ${settings.autoSave?"checked":""}></label>
           <label class="setting-row"><span><strong>Autosave frequency</strong><small>How often to save while the VM is running.</small></span><select id="setting-interval"><option value="1" ${settings.autoSaveMinutes===1?"selected":""}>Every minute</option><option value="2" ${settings.autoSaveMinutes===2?"selected":""}>Every 2 minutes</option><option value="5" ${settings.autoSaveMinutes===5?"selected":""}>Every 5 minutes</option><option value="10" ${settings.autoSaveMinutes===10?"selected":""}>Every 10 minutes</option></select></label>
-          <label class="setting-row"><span><strong>Save when stopping</strong><small>Write a final session snapshot before powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label>
-          <p class="modal-note">Snapshots can use substantial browser storage, especially with larger RAM allocations. Keep enough free space on your device. The VM's virtual disk is saved separately.</p>
+          <label class="setting-row"><span><strong>Save when stopping</strong><small>Save the virtual disk when powering off.</small></span><input id="setting-stop-save" type="checkbox" ${settings.saveOnStop?"checked":""}></label>
+          <p class="modal-note">Only the virtual disk is kept. Large session snapshots are disabled to conserve browser storage.</p>
         </section>
         <div class="about-actions"><button class="btn btn-primary" data-action="settings-back">← Back</button><span id="settings-saved" class="settings-saved">Changes save automatically</span></div>
       </main><div id="toast" class="toast"></div>
