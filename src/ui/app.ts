@@ -36,7 +36,7 @@ function notify(message: string, error = false, context = "") {
   text.textContent = message;
   node.append(text);
   if (error) {
-    const report = [context, message].filter(Boolean).join("\\n");
+    const report = [context, message].filter(Boolean).join("\n");
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "toast-copy";
